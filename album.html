@@ -473,25 +473,68 @@
       addImageBlob(file, asSticker);
     }
 
+    function compressDataUrlToBytes(dataUrl, maxBytes = 550000) {
+      return new Promise(resolve => {
+        if (!dataUrl) return resolve('');
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          let quality = 0.72;
+          const off = document.createElement('canvas');
+          const ox = off.getContext('2d');
+
+          for (let attempt = 0; attempt < 8; attempt++) {
+            off.width = w;
+            off.height = h;
+            ox.clearRect(0, 0, w, h);
+            ox.drawImage(img, 0, 0, w, h);
+            const out = off.toDataURL('image/jpeg', quality);
+            const approxBytes = Math.ceil((out.length - (out.indexOf(',') + 1)) * 0.75);
+            if (approxBytes <= maxBytes || attempt === 7) {
+              resolve(out);
+              return;
+            }
+            if (quality > 0.45) {
+              quality = Number((quality - 0.1).toFixed(2));
+            } else {
+              w = Math.round(w * 0.8);
+              h = Math.round(h * 0.8);
+            }
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
     function addImageBlob(file, asStickerOnCurrentPage = false) {
       if (!file) return;
       const rd = new FileReader();
       rd.onload = ev => {
         const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height, max = asStickerOnCurrentPage ? 650 : 1280;
-          if (w > max || h > max) { if (w > h) { h = Math.round(h * max / w); w = max; } else { w = Math.round(w * max / h); h = max; } }
-          const off = document.createElement('canvas'); off.width = w; off.height = h;
+        img.onload = async () => {
+          let w = img.width, h = img.height, max = asStickerOnCurrentPage ? 480 : 960;
+          if (w > max || h > max) {
+            if (w > h) { h = Math.round(h * max / w); w = max; }
+            else { w = Math.round(w * max / h); h = max; }
+          }
+          const off = document.createElement('canvas');
+          off.width = w;
+          off.height = h;
           off.getContext('2d').drawImage(img, 0, 0, w, h);
-          const b64 = off.toDataURL('image/jpeg', 0.82);
+          const rawB64 = await compressDataUrlToBytes(
+            off.toDataURL('image/jpeg', asStickerOnCurrentPage ? 0.68 : 0.72),
+            asStickerOnCurrentPage ? 220000 : 520000
+          );
 
           if (asStickerOnCurrentPage && activeIdx >= 0) {
-            const targetW = Math.min(w, Math.round(canvas.width * 0.36));
+            const targetW = Math.min(w, Math.round(canvas.width * 0.34));
             const targetH = Math.round(h * (targetW / w));
             const px = Math.round((canvas.width - targetW) / 2);
             const py = Math.round((canvas.height - targetH) / 2);
             pages[activeIdx].shapes = pages[activeIdx].shapes || [];
-            pages[activeIdx].shapes.push({ type: 'image', imgSrc: b64, x1: px, y1: py, x2: px + targetW, y2: py + targetH });
+            pages[activeIdx].shapes.push({ type: 'image', imgSrc: rawB64, x1: px, y1: py, x2: px + targetW, y2: py + targetH });
             setTool('move');
             selectedIdx = pages[activeIdx].shapes.length - 1;
             syncSelUI();
@@ -500,7 +543,7 @@
             return;
           }
 
-          pages.push({ id: 'pg-' + Date.now() + '-' + Math.random().toString(36).slice(2,5), raw: b64, rendered: b64, shapes: [], note: '' });
+          pages.push({ id: 'pg-' + Date.now() + '-' + Math.random().toString(36).slice(2,5), raw: rawB64, rendered: rawB64, shapes: [], note: '' });
           renderSidebar();
           selectPage(pages.length - 1);
           showToast(`第 ${pages.length} 頁`);
@@ -815,7 +858,7 @@
       ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(baseImg,0,0);
       const shapes = pages[activeIdx].shapes || [];
       shapes.forEach(s => draw(ctx, s));
-      if (saveSnap) { pages[activeIdx].rendered = canvas.toDataURL('image/jpeg', 0.8); renderSidebar(); }
+      if (saveSnap) { pages[activeIdx].rendered = canvas.toDataURL('image/jpeg', 0.68); renderSidebar(); }
       if (selectedIdx >= 0 && shapes[selectedIdx]) {
         const b = bounds(ctx, shapes[selectedIdx]);
         ctx.save();
@@ -907,11 +950,18 @@
             delete copy._imgObj;
             return copy;
           });
+          const hasShapes = cleanShapes.length > 0;
+          const mainRendered = await compressDataUrlToBytes(p.rendered || p.raw || '', 550000);
+          const rawToSave = hasShapes ? await compressDataUrlToBytes(p.raw || p.rendered || '', 300000) : '';
+
+          p.rendered = mainRendered;
+          if (rawToSave) p.raw = rawToSave;
+
           await albumRef.collection('pages').doc(`p_${String(i).padStart(3,'0')}`).set({
             id: p.id,
             order: i,
-            raw: p.raw || p.rendered,
-            rendered: p.rendered || p.raw,
+            raw: rawToSave,
+            rendered: mainRendered,
             shapes: cleanShapes,
             note: p.note || ''
           });
