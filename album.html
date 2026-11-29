@@ -7,6 +7,55 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="album.css" />
+  <style>
+    .album-lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.92);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      cursor: zoom-out;
+    }
+    .album-lightbox.hidden {
+      display: none;
+    }
+    .album-lightbox img {
+      max-width: 96vw;
+      max-height: 92vh;
+      object-fit: contain;
+      border: 2px solid #fff;
+      background: #fff;
+    }
+    .album-lightbox-close {
+      position: fixed;
+      top: 14px;
+      right: 18px;
+      color: #fff;
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+    .print-page img {
+      cursor: zoom-in;
+    }
+    .print-page-note {
+      padding: 10px 14px;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #0F172A;
+    }
+    .print-page-note-empty {
+      padding: 8px 14px;
+      font-size: 15px;
+      color: #64748B;
+    }
+  </style>
 </head>
 <body>
 
@@ -109,6 +158,12 @@
   </div>
 
   <div id="printReportView"></div>
+
+  <div id="albumLightbox" class="album-lightbox hidden no-print" onclick="closeLightbox()">
+    <span class="album-lightbox-close" onclick="closeLightbox()">&times;</span>
+    <img id="albumLightboxImg" src="" alt="放大預覽" onclick="event.stopPropagation()" />
+  </div>
+
   <div id="toast" class="hidden no-print"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -157,6 +212,21 @@
     const ctx = canvas.getContext('2d');
     const scrollBox = document.getElementById('canvasScrollBox');
 
+    function openLightbox(src) {
+      if (!src) return;
+      const box = document.getElementById('albumLightbox');
+      const img = document.getElementById('albumLightboxImg');
+      img.src = src;
+      box.classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      const box = document.getElementById('albumLightbox');
+      const img = document.getElementById('albumLightboxImg');
+      box.classList.add('hidden');
+      img.src = '';
+    }
+
     function confirmYAction(promptMsg) {
       const ans = prompt(`${promptMsg}\n請輸入 "Y" 確認：`);
       return ans !== null && ans.trim().toUpperCase() === 'Y';
@@ -184,7 +254,7 @@
 
     function syncPublicHeaderInfo(site, title, date, pageCount) {
       const mainLine = [site, title].filter(Boolean).join(' — ') || '截圖標記紀錄';
-      const metaLine = [date, pageCount ? `${pageCount} 頁` : '', '築匠設計 ARTISAN STUDIO'].filter(Boolean).join(' · ');
+      const metaLine = [date, `${pageCount} 頁`, '築匠設計 ARTISAN STUDIO'].filter(Boolean).join(' · ');
       document.getElementById('publicHeaderTitle').textContent = mainLine;
       document.getElementById('publicHeaderMeta').textContent = metaLine;
     }
@@ -197,7 +267,7 @@
       currentAlbumId = params.get('albumId') || null;
       isPublicAlbumView = params.get('view') === 'public';
 
-     if (isPublicAlbumView) {
+      if (isPublicAlbumView) {
         document.getElementById('adminAlbumLeft')?.classList.add('hidden');
         document.getElementById('backToMainBtn')?.classList.add('hidden');
         document.getElementById('historyAlbumSelect')?.classList.add('hidden');
@@ -340,7 +410,15 @@
     async function loadExistingAlbum(albumId, isPublic) {
       if (!isPublic) document.getElementById('statusTag').textContent = '載入中...';
       const doc = await db.collection(ALBUMS_COL).doc(albumId).get();
-      if (!doc.exists) return showToast('找不到此截圖檔案');
+      if (!doc.exists) {
+        if (isPublic) {
+          buildPrintView('', '找不到此截圖檔案', '');
+          document.getElementById('printReportView').style.display = 'block';
+        } else {
+          showToast('找不到此截圖檔案');
+        }
+        return;
+      }
       const data = doc.data();
       const siteVal = data.site || '';
       const titleVal = data.title || '';
@@ -351,8 +429,10 @@
       if (document.getElementById('albumDate')) document.getElementById('albumDate').value = dateVal;
       linkedReportId = data.linkedReportId || linkedReportId;
 
-      const pSnap = await db.collection(ALBUMS_COL).doc(albumId).collection('pages').orderBy('order', 'asc').get();
-      pages = pSnap.docs.map(d => d.data());
+      const pSnap = await db.collection(ALBUMS_COL).doc(albumId).collection('pages').get();
+      pages = pSnap.docs
+        .map(d => d.data())
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
       if (isPublic) {
         document.title = `${siteVal} — ${titleVal}`;
@@ -811,10 +891,14 @@
 
       try {
         const albumId = currentAlbumId || ('alb-' + Date.now());
-        await db.collection(ALBUMS_COL).doc(albumId).set({ site, title, date, pageCount: pages.length, linkedReportId: linkedReportId || '', updatedAt: Date.now() });
+        const albumRef = db.collection(ALBUMS_COL).doc(albumId);
 
-        const oldPages = await db.collection(ALBUMS_COL).doc(albumId).collection('pages').get();
-        const delBatch = db.batch(); oldPages.docs.forEach(d => delBatch.delete(d.ref)); await delBatch.commit();
+        const oldPages = await albumRef.collection('pages').get();
+        if (!oldPages.empty) {
+          const delBatch = db.batch();
+          oldPages.docs.forEach(d => delBatch.delete(d.ref));
+          await delBatch.commit();
+        }
 
         for (let i = 0; i < pages.length; i++) {
           const p = pages[i];
@@ -823,10 +907,25 @@
             delete copy._imgObj;
             return copy;
           });
-          await db.collection(ALBUMS_COL).doc(albumId).collection('pages').doc(`p_${String(i).padStart(3,'0')}`).set({
-            id: p.id, order: i, raw: p.raw || p.rendered, rendered: p.rendered || p.raw, shapes: cleanShapes, note: p.note || ''
+          await albumRef.collection('pages').doc(`p_${String(i).padStart(3,'0')}`).set({
+            id: p.id,
+            order: i,
+            raw: p.raw || p.rendered,
+            rendered: p.rendered || p.raw,
+            shapes: cleanShapes,
+            note: p.note || ''
           });
         }
+
+        await albumRef.set({
+          site,
+          title,
+          date,
+          pageCount: pages.length,
+          linkedReportId: linkedReportId || '',
+          updatedAt: Date.now()
+        }, { merge: true });
+
         currentAlbumId = albumId;
         applyCaptureModeUI();
         const newUrl = new URL(window.location.href); newUrl.search = `?albumId=${albumId}`;
@@ -877,6 +976,11 @@
       const site = siteVal || document.getElementById('albumSite')?.value || '';
       const title = titleVal || document.getElementById('albumTitle')?.value || '';
       const date = dateVal || document.getElementById('albumDate')?.value || '';
+
+      const emptyHint = !pages.length
+        ? `<div style="background:#FFF;border:1px solid #CBD5E1;padding:18px;text-align:center;color:#475569;font-size:15px;">此截圖檔目前未有頁面（0 頁），請返去工作台加入截圖並按「儲存」。</div>`
+        : '';
+
       document.getElementById('printReportView').innerHTML = `
         <div style="background:#FFF;border-left:4px solid #EA580C;padding:12px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;">
           <div>
@@ -885,10 +989,17 @@
           </div>
           <div style="font-size:13px;font-weight:600;color:#334155;">${escapeHtml(date)}（${pages.length} 頁）</div>
         </div>
-        ${pages.map((p, i) => `<div class="print-page">
-          <img src="${p.rendered || p.raw}" />
-          ${p.note ? `<div style="padding:8px 12px;font-size:13px;"><b>#${i+1}</b> ${escapeHtml(p.note)}</div>` : `<div style="padding:6px 12px;font-size:12px;color:#64748B;">#${i+1}</div>`}
-        </div>`).join('')}`;
+        ${emptyHint}
+        ${pages.map((p, i) => {
+          const imgSrc = p.rendered || p.raw || '';
+          const escSrc = escapeHtml(imgSrc);
+          return `<div class="print-page">
+            ${imgSrc ? `<img src="${escSrc}" onclick="openLightbox('${escSrc}')" />` : ''}
+            ${p.note
+              ? `<div class="print-page-note"><b>#${i+1}</b> ${escapeHtml(p.note)}</div>`
+              : `<div class="print-page-note-empty">#${i+1}</div>`}
+          </div>`;
+        }).join('')}`;
     }
 
     function exportPdf() { buildPrintView(); window.print(); }
