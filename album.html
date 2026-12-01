@@ -55,6 +55,21 @@
       font-size: 15px;
       color: #64748B;
     }
+    .inline-canvas-editor {
+      position: fixed;
+      z-index: 9500;
+      background: #0F172A;
+      padding: 6px;
+      border: 2px solid #EA580C;
+      border-radius: 4px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .inline-canvas-editor.hidden {
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -149,7 +164,7 @@
             <div class="canvas-stage-inner">
               <canvas id="workCanvas"></canvas>
             </div>
-            <div id="inlineCanvasEditor" class="hidden" style="position:fixed;z-index:9500;background:#0F172A;padding:6px;border:2px solid #EA580C;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,0.28);display:flex;gap:6px;align-items:center;">
+            <div id="inlineCanvasEditor" class="inline-canvas-editor hidden">
               <input type="text" id="inlineCanvasText" onkeydown="onInlineCanvasKeyDown(event)" class="input-ui" style="min-width:190px;background:#FFF;color:#0F172A;font-weight:700;" placeholder="直接輸入文字，按 Enter 落字" />
               <button type="button" onclick="commitInlineCanvasText()" class="btn-orange">確定</button>
               <button type="button" onclick="cancelInlineCanvasText()" class="btn-secondary">取消</button>
@@ -212,6 +227,8 @@
     let stroke = [], baseImg = null;
     let isSavingAlbum = false;
     let isPublicAlbumView = false;
+    let inlineTextPos = null;
+    let isCommittingInlineText = false;
 
     const canvas = document.getElementById('workCanvas');
     const ctx = canvas.getContext('2d');
@@ -659,14 +676,76 @@
 
     function syncPageNote() { if (activeIdx >= 0) pages[activeIdx].note = document.getElementById('pageNoteInput').value; }
 
+    function openInlineTextEditorAt(canvasX, canvasY, clientX, clientY) {
+      inlineTextPos = { x: canvasX, y: canvasY };
+      isCommittingInlineText = false;
+      const box = document.getElementById('inlineCanvasEditor');
+      const inp = document.getElementById('inlineCanvasText');
+      if (!box || !inp) return;
+
+      const left = Math.min(window.innerWidth - 310, Math.max(12, clientX));
+      const top = Math.min(window.innerHeight - 70, Math.max(12, clientY + 10));
+      box.style.left = `${left}px`;
+      box.style.top = `${top}px`;
+      box.classList.remove('hidden');
+      inp.value = '';
+      setTimeout(() => inp.focus(), 10);
+    }
+
+    function cancelInlineCanvasText() {
+      inlineTextPos = null;
+      const box = document.getElementById('inlineCanvasEditor');
+      const inp = document.getElementById('inlineCanvasText');
+      if (inp) inp.value = '';
+      if (box) box.classList.add('hidden');
+      setTool('move');
+    }
+
+    function commitInlineCanvasText() {
+      if (isCommittingInlineText) return;
+      const inp = document.getElementById('inlineCanvasText');
+      const txt = (inp?.value || '').trim();
+      if (!txt || !inlineTextPos || activeIdx < 0) {
+        cancelInlineCanvasText();
+        return;
+      }
+      isCommittingInlineText = true;
+      const { x, y } = inlineTextPos;
+      inlineTextPos = null;
+      inp.value = '';
+      document.getElementById('inlineCanvasEditor')?.classList.add('hidden');
+
+      pages[activeIdx].shapes = pages[activeIdx].shapes || [];
+      pages[activeIdx].shapes.push({ type: 'text', x, y, text: txt, color, scale: fontScale });
+      const topInput = document.getElementById('textLabelInput');
+      if (topInput) topInput.value = '';
+
+      setTool('move');
+      selectedIdx = pages[activeIdx].shapes.length - 1;
+      syncSelUI();
+      redraw(true);
+      isCommittingInlineText = false;
+      showToast('已放上文字');
+    }
+
+    function onInlineCanvasKeyDown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        commitInlineCanvasText();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelInlineCanvasText();
+      }
+    }
+
     function placeTextAt(txt, x, y) {
       if (activeIdx < 0 || !txt) return;
       pages[activeIdx].shapes = pages[activeIdx].shapes || [];
-      const existingCount = pages[activeIdx].shapes.length;
-      const px = typeof x === 'number' ? x : Math.round(canvas.width * (0.2 + ((existingCount % 5) * 0.08)));
-      const py = typeof y === 'number' ? y : Math.round(canvas.height * (0.2 + ((existingCount % 5) * 0.08)));
+      const px = typeof x === 'number' ? x : Math.round(canvas.width * 0.25);
+      const py = typeof y === 'number' ? y : Math.round(canvas.height * 0.25);
       pages[activeIdx].shapes.push({ type: 'text', x: px, y: py, text: txt, color, scale: fontScale });
-      document.getElementById('textLabelInput').value = '';
+      const topInput = document.getElementById('textLabelInput');
+      if (topInput) topInput.value = '';
       setTool('move');
       selectedIdx = pages[activeIdx].shapes.length - 1;
       syncSelUI();
@@ -680,7 +759,6 @@
         const txt = (inp.value || '').trim();
         if (!txt) return showToast('請先輸入文字');
         placeTextAt(txt);
-        showToast('已放上畫布');
       }
     }
 
@@ -688,12 +766,16 @@
       tool = t;
       ['move','pan','freehand','circle','arrow','text'].forEach(k => document.getElementById('t-'+k).classList.toggle('btn-active', k===t));
       canvas.classList.toggle('draw-cursor', ['freehand','circle','arrow','text'].includes(t));
-      if (t !== 'move') { selectedIdx = -1; redraw(false); }
+      if (t !== 'move') {
+        selectedIdx = -1;
+        redraw(false);
+      }
+      if (t !== 'text') {
+        document.getElementById('inlineCanvasEditor')?.classList.add('hidden');
+      }
       syncSelUI();
       if (t === 'text') {
-        const inp = document.getElementById('textLabelInput');
-        inp.classList.remove('hidden');
-        inp.focus();
+        showToast('請直接點相片位置輸入文字');
       }
     }
 
@@ -821,9 +903,7 @@
           draggingShape = true; lx = pos.x; ly = pos.y;
           return;
         }
-        const txt = document.getElementById('textLabelInput').value.trim();
-        if (!txt) return showToast('請先輸入文字再點畫布');
-        placeTextAt(txt, pos.x, pos.y);
+        openInlineTextEditorAt(pos.x, pos.y, cx, cy);
         return;
       }
 
