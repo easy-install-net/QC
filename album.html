@@ -502,7 +502,7 @@
       return Math.ceil(base64Part.length * 0.75);
     }
 
-    function compressDataUrlToBytes(dataUrl, maxBytes = 880000) {
+    function compressDataUrlToBytes(dataUrl, maxBytes = 780000) {
       return new Promise(resolve => {
         if (!dataUrl) return resolve('');
         if (estimateBytes(dataUrl) <= maxBytes) return resolve(dataUrl);
@@ -511,7 +511,7 @@
         img.onload = () => {
           let w = img.width;
           let h = img.height;
-          let quality = 0.84;
+          let quality = 0.85;
           const off = document.createElement('canvas');
           const ox = off.getContext('2d');
 
@@ -525,11 +525,11 @@
               resolve(out);
               return;
             }
-            if (quality > 0.58) {
-              quality = Number((quality - 0.08).toFixed(2));
+            if (quality > 0.62) {
+              quality = Number((quality - 0.06).toFixed(2));
             } else {
-              w = Math.round(w * 0.86);
-              h = Math.round(h * 0.86);
+              w = Math.round(w * 0.88);
+              h = Math.round(h * 0.88);
             }
           }
         };
@@ -555,7 +555,7 @@
           off.getContext('2d').drawImage(img, 0, 0, w, h);
           const rawB64 = await compressDataUrlToBytes(
             off.toDataURL('image/jpeg', asStickerOnCurrentPage ? 0.8 : 0.85),
-            asStickerOnCurrentPage ? 360000 : 880000
+            asStickerOnCurrentPage ? 360000 : 780000
           );
 
           if (asStickerOnCurrentPage && activeIdx >= 0) {
@@ -1023,7 +1023,10 @@
 
       isSavingAlbum = true;
       const btn = document.getElementById('saveAlbumBtn');
+      const statusEl = document.getElementById('statusTag');
       if (btn) { btn.disabled = true; btn.textContent = '儲存中...'; }
+
+      const BATCH_SIZE = 6;
 
       try {
         const albumId = currentAlbumId || ('alb-' + Date.now());
@@ -1036,42 +1039,59 @@
           await delBatch.commit();
         }
 
-        for (let i = 0; i < pages.length; i++) {
-          const p = pages[i];
-          const cleanShapes = (p.shapes || []).map(s => {
-            const copy = { ...s };
-            delete copy._imgObj;
-            return copy;
-          });
-          const hasShapes = cleanShapes.length > 0;
-          const mainRendered = await compressDataUrlToBytes(p.rendered || p.raw || '', 880000);
-          const rawToSave = hasShapes ? await compressDataUrlToBytes(p.raw || p.rendered || '', 450000) : '';
+        const totalBatches = Math.ceil(pages.length / BATCH_SIZE);
+        let savedCount = 0;
 
-          p.rendered = mainRendered;
-          if (rawToSave) p.raw = rawToSave;
+        for (let b = 0; b < totalBatches; b++) {
+          const start = b * BATCH_SIZE;
+          const end = Math.min(pages.length, start + BATCH_SIZE);
+          if (statusEl) {
+            statusEl.textContent = `儲存第 ${b + 1}/${totalBatches} 組 (${end}/${pages.length}頁)...`;
+          }
 
-          await albumRef.collection('pages').doc(`p_${String(i).padStart(3,'0')}`).set({
-            id: p.id,
-            order: i,
-            raw: rawToSave,
-            rendered: mainRendered,
-            shapes: cleanShapes,
-            note: p.note || ''
-          });
+          const batch = db.batch();
+          for (let i = start; i < end; i++) {
+            const p = pages[i];
+            const cleanShapes = (p.shapes || []).map(s => {
+              const copy = { ...s };
+              delete copy._imgObj;
+              return copy;
+            });
+            const hasShapes = cleanShapes.length > 0;
+            const mainRendered = await compressDataUrlToBytes(p.rendered || p.raw || '', 780000);
+            const rawToSave = hasShapes ? await compressDataUrlToBytes(p.raw || p.rendered || '', 550000) : '';
+
+            p.rendered = mainRendered;
+            if (rawToSave) p.raw = rawToSave;
+
+            const pageDocRef = albumRef.collection('pages').doc(`p_${String(i).padStart(3, '0')}`);
+            batch.set(pageDocRef, {
+              id: p.id,
+              order: i,
+              raw: rawToSave,
+              rendered: mainRendered,
+              shapes: cleanShapes,
+              note: p.note || ''
+            });
+          }
+
+          await batch.commit();
+          savedCount = end;
+
+          await albumRef.set({
+            site,
+            title,
+            date,
+            pageCount: savedCount,
+            linkedReportId: linkedReportId || '',
+            updatedAt: Date.now()
+          }, { merge: true });
         }
-
-        await albumRef.set({
-          site,
-          title,
-          date,
-          pageCount: pages.length,
-          linkedReportId: linkedReportId || '',
-          updatedAt: Date.now()
-        }, { merge: true });
 
         currentAlbumId = albumId;
         applyCaptureModeUI();
-        const newUrl = new URL(window.location.href); newUrl.search = `?albumId=${albumId}`;
+        const newUrl = new URL(window.location.href);
+        newUrl.search = `?albumId=${albumId}`;
         window.history.replaceState({}, '', newUrl);
         await refreshAlbumListDropdown();
 
@@ -1092,7 +1112,8 @@
           const rData = targetRepDoc.data();
           const docs = Array.isArray(rData.docs) ? [...rData.docs] : (rData.docName ? [{ name: rData.docName, url: rData.docUrl || '' }] : []);
           const exIdx = docs.findIndex(d => d.url && d.url.includes(albumId));
-          if (exIdx >= 0) docs[exIdx].name = docLabel; else docs.push({ name: docLabel, url: albumSharePath });
+          if (exIdx >= 0) docs[exIdx].name = docLabel;
+          else docs.push({ name: docLabel, url: albumSharePath });
           await targetRepDoc.ref.update({ docs, updatedAt: Date.now() });
         } else {
           const newRepId = 'rep-' + Date.now();
@@ -1104,8 +1125,8 @@
             createdAt: Date.now(), updatedAt: Date.now()
           });
         }
-        document.getElementById('statusTag').textContent = '✓ 已儲存';
-        if (!silent) showToast('已儲存並覆蓋更新');
+        if (statusEl) statusEl.textContent = `✓ 已儲存 (${pages.length}頁)`;
+        if (!silent) showToast(`已儲存（${pages.length}頁）`);
       } catch (err) {
         console.error(err);
         if (!silent) showToast('儲存失敗：' + err.message);
