@@ -1816,7 +1816,7 @@
             }).join('')}
           </div>` : '';
 
-          const thumbsHtml = pCount ? `<div class="thumbs">${thumbs.map(t => `<a href="${escapeHtml(singleUrl)}" target="${IS_PUBLIC ? '_self' : '_blank'}" class="thumb-box"><img loading="lazy" decoding="async" src="${t.src}" /></a>`).join('')}</div>` : '';
+         const thumbsHtml = pCount ? `<div class="thumbs" style="display:flex;flex-wrap:wrap;gap:6px;max-width:100%;">${thumbs.map(t => `<a href="${escapeHtml(singleUrl)}" target="${IS_PUBLIC ? '_self' : '_blank'}" class="thumb-box" style="flex:0 0 auto;width:64px;height:64px;overflow:hidden;"><img loading="lazy" decoding="async" src="${t.src}" style="width:100%;height:100%;object-fit:cover;display:block;" /></a>`).join('')}</div>` : '';
 
           const actionGroupHtml = !IS_PUBLIC ? `
             <div class="record-actions-bar no-print">
