@@ -145,9 +145,14 @@
 
           <input type="text" id="textLabelInput" oninput="onTextLiveEdit()" onkeydown="onTextInputKeyDown(event)" class="input-ui hidden" placeholder="輸入標記文字，按 Enter 直接放上畫布或點畫布落字" />
 
-          <div class="canvas-scroll" id="canvasScrollBox">
+          <div class="canvas-scroll" id="canvasScrollBox" style="position:relative;">
             <div class="canvas-stage-inner">
               <canvas id="workCanvas"></canvas>
+            </div>
+            <div id="inlineCanvasEditor" class="hidden" style="position:fixed;z-index:9500;background:#0F172A;padding:6px;border:2px solid #EA580C;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,0.28);display:flex;gap:6px;align-items:center;">
+              <input type="text" id="inlineCanvasText" onkeydown="onInlineCanvasKeyDown(event)" class="input-ui" style="min-width:190px;background:#FFF;color:#0F172A;font-weight:700;" placeholder="直接輸入文字，按 Enter 落字" />
+              <button type="button" onclick="commitInlineCanvasText()" class="btn-orange">確定</button>
+              <button type="button" onclick="cancelInlineCanvasText()" class="btn-secondary">取消</button>
             </div>
           </div>
 
