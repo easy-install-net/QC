@@ -8,6 +8,66 @@
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="album.css" />
   <style>
+    .topbar.scope-personal { background: #1E3A5F !important; }
+    .topbar.scope-all { background: #334155 !important; }
+    .topbar-scope-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(0, 0, 0, 0.16);
+      padding: 2px 5px;
+      border-radius: 5px;
+    }
+    .topbar-scope-btn {
+      background: transparent;
+      border: none;
+      color: #FFFFFF;
+      cursor: pointer;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0.68;
+      transition: opacity 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .topbar-scope-btn:hover { opacity: 0.95; }
+    .topbar-scope-btn.active {
+      opacity: 1;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.22);
+    }
+    .cat-switch-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .cat-pill {
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .cat-pill.active-company {
+      background: #FFF7ED;
+      border-color: #EA580C;
+      color: #C2410C;
+      font-weight: 700;
+    }
+    .cat-pill.active-personal {
+      background: #EFF6FF;
+      border-color: #0284C7;
+      color: #0369A1;
+      font-weight: 700;
+    }
     .album-lightbox {
       position: fixed;
       inset: 0;
@@ -75,8 +135,15 @@
 <body>
 
   <header class="topbar no-print" id="albumTopbar">
-    <div class="row" id="adminAlbumLeft">
+    <div class="row" id="adminAlbumLeft" style="flex-wrap:wrap;gap:6px;">
       <a href="index.html" id="backToMainBtn" onclick="handleBackToMain(event)" class="btn-secondary">退回</a>
+      <div id="albumScopeBar" class="topbar-scope-group hidden">
+        <button type="button" id="albScopeCompany" onclick="switchAlbumScope('company')" class="topbar-scope-btn active">築匠</button>
+        <span style="color:rgba(255,255,255,0.4);font-size:12px;">|</span>
+        <button type="button" id="albScopePersonal" onclick="switchAlbumScope('personal')" class="topbar-scope-btn">私人</button>
+        <span style="color:rgba(255,255,255,0.4);font-size:12px;">|</span>
+        <button type="button" id="albScopeAll" onclick="switchAlbumScope('all')" class="topbar-scope-btn">全部</button>
+      </div>
       <select id="historyAlbumSelect" onchange="onSelectHistoryAlbum(this.value)" class="select-ui" style="max-width:210px;">
         <option value="">載入</option>
       </select>
@@ -84,9 +151,11 @@
       <span id="statusTag" class="topbar-status"></span>
     </div>
     <div class="row" id="adminAlbumBtns">
-      <button type="button" onclick="copyAlbumWhatsApp('client')" class="btn-wa">💬 Share</button>
-      <button type="button" onclick="copyAlbumWhatsApp('factory')" class="btn-secondary">師傅/廠</button>
-      <button type="button" onclick="copyPureAlbumLink()" class="card-action-link blue">純網址</button>
+      <span id="companyShareGroup" class="row" style="gap:6px;">
+        <button type="button" onclick="copyAlbumWhatsApp('client')" class="btn-wa">💬 Share</button>
+        <button type="button" onclick="copyAlbumWhatsApp('factory')" class="btn-secondary">師傅/廠</button>
+        <button type="button" onclick="copyPureAlbumLink()" class="card-action-link blue">純網址</button>
+      </span>
       <button type="button" onclick="exportPdf()" class="btn-secondary">出PDF</button>
       <button type="button" id="saveAlbumBtn" onclick="saveAlbumToCloud()" class="btn-orange">儲存</button>
     </div>
@@ -101,11 +170,15 @@
   </header>
 
   <div id="editShell" class="no-print">
-    <div class="meta-bar">
-      <input type="text" id="albumSite" list="siteSuggestions" class="input-ui" />
+    <div class="meta-bar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      <div class="cat-switch-row" id="albumCatSwitchWrap">
+        <button type="button" id="albCatCompany" onclick="setAlbumCategory('company')" class="cat-pill active-company">築匠（公司）</button>
+        <button type="button" id="albCatPersonal" onclick="setAlbumCategory('personal')" class="cat-pill">私人</button>
+      </div>
+      <input type="text" id="albumSite" list="siteSuggestions" class="input-ui" placeholder="屋苑 / 單位地址" style="flex:1 1 160px;" />
       <datalist id="siteSuggestions"></datalist>
-      <input type="text" id="albumTitle" class="input-ui" />
-      <input type="date" id="albumDate" class="input-ui" />
+      <input type="text" id="albumTitle" class="input-ui" placeholder="截圖標題" style="flex:1 1 180px;" />
+      <input type="date" id="albumDate" class="input-ui" style="flex:0 0 auto;width:auto;" />
     </div>
 
     <div class="workspace">
@@ -169,7 +242,7 @@
             </div>
           </div>
 
-          <input type="text" id="pageNoteInput" oninput="syncPageNote()" class="input-ui" />
+          <input type="text" id="pageNoteInput" oninput="syncPageNote()" class="input-ui" placeholder="此頁備註說明..." />
         </div>
       </section>
     </div>
@@ -214,8 +287,12 @@
 
     const REPORTS_COL = 'artisan_qc_reports';
     const ALBUMS_COL = 'artisan_qc_albums';
+    const PASSCODE_STORAGE_KEY = 'artisan_qc_unlocked_v1';
 
     let currentAlbumId = null, linkedReportId = null;
+    let albumScope = 'company';    // 'company' | 'personal' | 'all'
+    let albumCategory = 'company'; // 'company' | 'personal'
+    let cachedReportDocs = [];
     let pages = [], activeIdx = -1;
     let captureMode = 'shoot';
     let tool = 'move', color = 'rgba(234,88,12,0.95)', fontScale = 0.024;
@@ -231,6 +308,79 @@
     const canvas = document.getElementById('workCanvas');
     const ctx = canvas.getContext('2d');
     const scrollBox = document.getElementById('canvasScrollBox');
+
+    function isUnlocked() {
+      return localStorage.getItem(PASSCODE_STORAGE_KEY) === '1';
+    }
+
+    function getDocCategory(data) {
+      return data && data.category === 'personal' ? 'personal' : 'company';
+    }
+
+    function updateAlbumScopeUI() {
+      const topbar = document.getElementById('albumTopbar');
+      const scopeBar = document.getElementById('albumScopeBar');
+      const catWrap = document.getElementById('albumCatSwitchWrap');
+      if (!topbar) return;
+
+      if (isPublicAlbumView || !isUnlocked()) {
+        topbar.classList.remove('scope-personal', 'scope-all');
+        scopeBar?.classList.add('hidden');
+        catWrap?.classList.add('hidden');
+        return;
+      }
+
+      scopeBar?.classList.remove('hidden');
+      catWrap?.classList.remove('hidden');
+
+      topbar.classList.toggle('scope-personal', albumScope === 'personal');
+      topbar.classList.toggle('scope-all', albumScope === 'all');
+
+      document.getElementById('albScopeCompany')?.classList.toggle('active', albumScope === 'company');
+      document.getElementById('albScopePersonal')?.classList.toggle('active', albumScope === 'personal');
+      document.getElementById('albScopeAll')?.classList.toggle('active', albumScope === 'all');
+    }
+
+    async function switchAlbumScope(mode) {
+      if (isPublicAlbumView || !isUnlocked()) return;
+      albumScope = (mode === 'personal' || mode === 'all') ? mode : 'company';
+      if (!currentAlbumId && (albumScope === 'company' || albumScope === 'personal')) {
+        setAlbumCategory(albumScope);
+      }
+      updateAlbumScopeUI();
+      refreshSiteSuggestions();
+      await refreshAlbumListDropdown();
+      const labelMap = { company: '築匠（公司）', personal: '私人截圖', all: '全部截圖' };
+      showToast(labelMap[albumScope]);
+    }
+
+    function setAlbumCategory(cat) {
+      if (!isUnlocked()) cat = 'company';
+      albumCategory = cat === 'personal' ? 'personal' : 'company';
+      const compBtn = document.getElementById('albCatCompany');
+      const persBtn = document.getElementById('albCatPersonal');
+      if (compBtn) compBtn.className = 'cat-pill' + (albumCategory === 'company' ? ' active-company' : '');
+      if (persBtn) persBtn.className = 'cat-pill' + (albumCategory === 'personal' ? ' active-personal' : '');
+
+      const siteEl = document.getElementById('albumSite');
+      if (siteEl) {
+        siteEl.placeholder = albumCategory === 'personal' ? '私人分類 / 項目（如：個人、家庭）' : '屋苑 / 單位地址';
+      }
+      document.getElementById('companyShareGroup')?.classList.toggle('hidden', albumCategory === 'personal');
+      refreshSiteSuggestions();
+    }
+
+    function refreshSiteSuggestions() {
+      const dl = document.getElementById('siteSuggestions');
+      if (!dl) return;
+      const sites = [...new Set(
+        cachedReportDocs
+          .filter(d => getDocCategory(d) === albumCategory)
+          .map(d => (d.site || '').trim())
+          .filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+      dl.innerHTML = sites.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
+    }
 
     function openLightbox(src) {
       if (!src) return;
@@ -261,9 +411,9 @@
     function applyCaptureModeUI() {
       const shootBtn = document.getElementById('modeShootBtn');
       const stickerBtn = document.getElementById('modeStickerBtn');
-      shootBtn.classList.toggle('shoot-mode', captureMode === 'shoot');
-      stickerBtn.classList.toggle('shoot-mode', captureMode === 'sticker');
-      document.getElementById('deleteAlbumBtn').classList.toggle('hidden', isPublicAlbumView || !currentAlbumId);
+      if (shootBtn) shootBtn.classList.toggle('shoot-mode', captureMode === 'shoot');
+      if (stickerBtn) stickerBtn.classList.toggle('shoot-mode', captureMode === 'sticker');
+      document.getElementById('deleteAlbumBtn')?.classList.toggle('hidden', isPublicAlbumView || !currentAlbumId);
     }
 
     function setCaptureMode(m) {
@@ -283,9 +433,14 @@
       const params = new URLSearchParams(window.location.search);
       const site = params.get('site') || '';
       const date = params.get('date') || new Date().toISOString().split('T')[0];
+      const paramCat = params.get('category') === 'personal' && isUnlocked() ? 'personal' : 'company';
       linkedReportId = params.get('reportId') || null;
       currentAlbumId = params.get('albumId') || null;
       isPublicAlbumView = params.get('view') === 'public';
+
+      albumScope = paramCat;
+      setAlbumCategory(paramCat);
+      updateAlbumScopeUI();
 
       if (isPublicAlbumView) {
         document.getElementById('adminAlbumLeft')?.classList.add('hidden');
@@ -299,9 +454,26 @@
         document.getElementById('editShell')?.remove();
         syncPublicHeaderInfo(site, '', date, 0);
       } else {
-        db.collection(REPORTS_COL).limit(50).get().then(snap => {
-          const sites = [...new Set(snap.docs.map(d => d.data().site).filter(Boolean))];
-          document.getElementById('siteSuggestions').innerHTML = sites.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
+        db.collection(REPORTS_COL).orderBy('createdAt', 'desc').limit(120).get().then(snap => {
+          cachedReportDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (!currentAlbumId && linkedReportId) {
+            const linked = cachedReportDocs.find(r => r.id === linkedReportId);
+            if (linked && getDocCategory(linked) === 'personal' && isUnlocked()) {
+              albumScope = 'personal';
+              setAlbumCategory('personal');
+              updateAlbumScopeUI();
+              refreshAlbumListDropdown();
+            }
+          } else if (!currentAlbumId && site && isUnlocked() && !params.get('category')) {
+            const matchedSite = cachedReportDocs.find(r => r.site === site);
+            if (matchedSite && getDocCategory(matchedSite) === 'personal') {
+              albumScope = 'personal';
+              setAlbumCategory('personal');
+              updateAlbumScopeUI();
+              refreshAlbumListDropdown();
+            }
+          }
+          refreshSiteSuggestions();
         });
         await refreshAlbumListDropdown();
       }
@@ -352,13 +524,18 @@
 
     async function refreshAlbumListDropdown() {
       try {
-        const snap = await db.collection(ALBUMS_COL).orderBy('updatedAt', 'desc').limit(80).get();
+        const snap = await db.collection(ALBUMS_COL).orderBy('updatedAt', 'desc').limit(100).get();
         const sel = document.getElementById('historyAlbumSelect');
         if (!sel) return;
+        const unlocked = isUnlocked();
         const opts = ['<option value="">載入</option>'];
         snap.docs.forEach(d => {
           const data = d.data();
-          const label = `${data.site || ''} — ${data.title || ''} (${data.pageCount || 0}頁)`;
+          const cat = getDocCategory(data);
+          if (!unlocked && cat === 'personal') return;
+          if (unlocked && albumScope !== 'all' && cat !== albumScope) return;
+          const prefix = (unlocked && albumScope === 'all' && cat === 'personal') ? '[私人] ' : '';
+          const label = `${prefix}${data.site || ''} — ${data.title || ''} (${data.pageCount || 0}頁)`;
           opts.push(`<option value="${escapeHtml(d.id)}" ${d.id === currentAlbumId ? 'selected' : ''}>${escapeHtml(label)}</option>`);
         });
         sel.innerHTML = opts.join('');
@@ -439,10 +616,36 @@
         }
         return;
       }
+
       const data = doc.data();
+      const loadedCat = getDocCategory(data);
+
+      // 隱私攔截：公開連結或未解鎖狀態不可讀取私人截圖檔
+      if (loadedCat === 'personal' && (isPublic || !isUnlocked())) {
+        if (isPublic) {
+          document.getElementById('publicHeaderTitle').textContent = '私人紀錄（不開放公開查閱）';
+          document.getElementById('publicHeaderMeta').textContent = '';
+          document.getElementById('printReportView').innerHTML = `<div style="background:#FFF;border:1px solid #CBD5E1;padding:24px;margin:16px;text-align:center;color:#475569;font-size:15px;">此截圖檔為私人紀錄，不開放對外分享查閱。</div>`;
+          document.getElementById('printReportView').style.display = 'block';
+        } else {
+          showToast('請先回主頁解鎖系統再開啟私人截圖');
+          document.getElementById('statusTag').textContent = '未解鎖';
+        }
+        return;
+      }
+
       const siteVal = data.site || '';
       const titleVal = data.title || '';
       const dateVal = data.date || '';
+
+      if (!isPublic) {
+        setAlbumCategory(loadedCat);
+        if (albumScope !== 'all' && albumScope !== loadedCat) {
+          albumScope = loadedCat;
+          updateAlbumScopeUI();
+          await refreshAlbumListDropdown();
+        }
+      }
 
       if (document.getElementById('albumSite')) document.getElementById('albumSite').value = siteVal;
       if (document.getElementById('albumTitle')) document.getElementById('albumTitle').value = titleVal;
@@ -463,7 +666,8 @@
       } else {
         document.getElementById('statusTag').textContent = `${pages.length} 頁`;
         applyCaptureModeUI();
-        document.getElementById('historyAlbumSelect').value = albumId;
+        const sel = document.getElementById('historyAlbumSelect');
+        if (sel) sel.value = albumId;
         renderSidebar();
         if (pages.length) selectPage(0);
       }
@@ -969,7 +1173,7 @@
       }
 
       if (!site || !title) {
-        if (!silent) showToast('請填寫單位及標題');
+        if (!silent) showToast(albumCategory === 'personal' ? '請填寫私人分類及標題' : '請填寫單位及標題');
         return;
       }
       if (!pages.length) {
@@ -1036,6 +1240,7 @@
 
           await albumRef.set({
             site,
+            category: albumCategory,
             title,
             date,
             pageCount: savedCount,
@@ -1051,16 +1256,20 @@
         window.history.replaceState({}, '', newUrl);
         await refreshAlbumListDropdown();
 
-        const albumSharePath = `album.html?view=public&albumId=${albumId}`;
+        // 私人截圖連結改指回編輯工作台，不產生公開檢視連結
+        const albumDocUrl = albumCategory === 'personal'
+          ? `album.html?albumId=${albumId}`
+          : `album.html?view=public&albumId=${albumId}`;
         const docLabel = `📷 ${title} (${pages.length}頁)`;
         let targetRepDoc = null;
         if (linkedReportId) {
           const d = await db.collection(REPORTS_COL).doc(linkedReportId).get();
-          if (d.exists) targetRepDoc = d;
+          if (d.exists && getDocCategory(d.data()) === albumCategory) targetRepDoc = d;
         }
         if (!targetRepDoc) {
           const q = await db.collection(REPORTS_COL).where('site', '==', site).get();
-          const match = q.docs.find(d => d.data().date === date) || q.docs[0];
+          const sameCatDocs = q.docs.filter(d => getDocCategory(d.data()) === albumCategory);
+          const match = sameCatDocs.find(d => d.data().date === date) || sameCatDocs[0];
           if (match) targetRepDoc = match;
         }
 
@@ -1068,17 +1277,34 @@
           const rData = targetRepDoc.data();
           const docs = Array.isArray(rData.docs) ? [...rData.docs] : (rData.docName ? [{ name: rData.docName, url: rData.docUrl || '' }] : []);
           const exIdx = docs.findIndex(d => d.url && d.url.includes(albumId));
-          if (exIdx >= 0) docs[exIdx].name = docLabel;
-          else docs.push({ name: docLabel, url: albumSharePath });
+          if (exIdx >= 0) {
+            docs[exIdx].name = docLabel;
+            docs[exIdx].url = albumDocUrl;
+          } else {
+            docs.push({ name: docLabel, url: albumDocUrl });
+          }
           await targetRepDoc.ref.update({ docs, updatedAt: Date.now() });
         } else {
           const newRepId = 'rep-' + Date.now();
           linkedReportId = newRepId;
           await db.collection(REPORTS_COL).doc(newRepId).set({
-            site, assignee: '', date, timeRange: '', status: '需跟進', title,
-            docs: [{ name: docLabel, url: albumSharePath }], docName: docLabel, docUrl: albumSharePath,
-            summary: `共 ${pages.length} 頁`, followup: '', followupLogs: [], photoMeta: [], photos: [],
-            createdAt: Date.now(), updatedAt: Date.now()
+            site,
+            category: albumCategory,
+            assignee: '',
+            date,
+            timeRange: '',
+            status: '需跟進',
+            title,
+            docs: [{ name: docLabel, url: albumDocUrl }],
+            docName: docLabel,
+            docUrl: albumDocUrl,
+            summary: `共 ${pages.length} 頁`,
+            followup: '',
+            followupLogs: [],
+            photoMeta: [],
+            photos: [],
+            createdAt: Date.now(),
+            updatedAt: Date.now()
           });
         }
         if (statusEl) statusEl.textContent = `✓ 已儲存 (${pages.length}頁)`;
@@ -1096,16 +1322,19 @@
       const site = siteVal || document.getElementById('albumSite')?.value || '';
       const title = titleVal || document.getElementById('albumTitle')?.value || '';
       const date = dateVal || document.getElementById('albumDate')?.value || '';
+      const isPers = albumCategory === 'personal';
+      const borderColor = isPers ? '#0284C7' : '#EA580C';
+      const subBrand = isPers ? '私人截圖標記紀錄' : '築匠設計 ARTISAN STUDIO';
 
       const emptyHint = !pages.length
         ? `<div style="background:#FFF;border:1px solid #CBD5E1;padding:18px;text-align:center;color:#475569;font-size:15px;">此截圖檔目前未有頁面（0 頁），請返去工作台加入截圖並按「儲存」。</div>`
         : '';
 
       document.getElementById('printReportView').innerHTML = `
-        <div style="background:#FFF;border-left:4px solid #EA580C;padding:12px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;">
+        <div style="background:#FFF;border-left:4px solid ${borderColor};padding:12px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;">
           <div>
             <div style="font-size:17px;font-weight:700;">${escapeHtml(site)} — ${escapeHtml(title)}</div>
-            <div style="font-size:12px;color:#64748B;">築匠設計 ARTISAN STUDIO</div>
+            <div style="font-size:12px;color:#64748B;">${subBrand}</div>
           </div>
           <div style="font-size:13px;font-weight:600;color:#334155;">${escapeHtml(date)}（${pages.length} 頁）</div>
         </div>
@@ -1125,19 +1354,21 @@
     function exportPdf() { buildPrintView(); window.print(); }
 
     function getPublicAlbumUrl() {
-      if (!currentAlbumId) return '';
+      if (!currentAlbumId || albumCategory === 'personal') return '';
       const u = new URL('album.html', window.location.href);
       u.search = `?view=public&albumId=${currentAlbumId}`;
       return u.toString();
     }
 
     function copyPureAlbumLink() {
+      if (albumCategory === 'personal') return showToast('私人截圖不開放公開網址');
       const url = getPublicAlbumUrl();
       if (!url) return showToast('請先儲存');
       navigator.clipboard.writeText(url).then(() => showToast('已複製純網址'));
     }
 
     function copyAlbumWhatsApp(audience) {
+      if (albumCategory === 'personal') return showToast('私人截圖不開放分享');
       const url = getPublicAlbumUrl();
       if (!url) return showToast('請先儲存');
       const site = document.getElementById('albumSite').value.trim() || '單位工程';
