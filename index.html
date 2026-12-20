@@ -49,6 +49,13 @@
       border: 1px solid #BAE6FD;
       white-space: nowrap;
     }
+    .mode-badge-clickable {
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .mode-badge-clickable:hover {
+      opacity: 0.8;
+    }
     .site-card.is-personal-card {
       border-left: 3px solid #0284C7;
     }
@@ -257,7 +264,7 @@
           </div>
           <div class="row-between" style="margin-top:8px;flex-wrap:wrap;gap:8px;">
             <label class="row" style="gap:6px;cursor:pointer;user-select:none;">
-              <input type="checkbox" id="fieldIsFutureDiary" style="width:15px;height:15px;accent-color:#EA580C;" />
+              <input type="checkbox" id="fieldIsFutureDiary" onchange="onToggleEditorBookingCheckbox(this.checked)" style="width:15px;height:15px;accent-color:#EA580C;" />
               <span class="t-meta" style="font-weight:700;color:#9A3412;">預約</span>
             </label>
             <div class="cat-switch-row">
@@ -444,6 +451,7 @@
     const PASSCODE_STORAGE_KEY = 'artisan_qc_unlocked_v1';
     const WEEKDAYS_HK = ['日', '一', '二', '三', '四', '五', '六'];
     const SCHEDULE_PAGE_SIZE = 10;
+    const DEFAULT_BOOKING_SUMMARY = '只作預約記錄，尚未展開工作。';
 
     const urlParams = new URLSearchParams(window.location.search);
     const SINGLE_REPORT_ID = urlParams.get('reportId') || '';
@@ -497,6 +505,49 @@
       if (IS_PUBLIC && !SINGLE_REPORT_ID) return getReportCategory(r) === 'company';
       if (activeCategoryMode === 'all') return true;
       return getReportCategory(r) === activeCategoryMode;
+    }
+
+    function stripBookingPrefix(titleStr) {
+      return String(titleStr || '').replace(/^\[預約[·・]?未展開\]\s*/u, '').trim();
+    }
+
+    function onToggleEditorBookingCheckbox(checked) {
+      if (!checked) {
+        const titleEl = document.getElementById('fieldTitle');
+        if (titleEl && titleEl.value) {
+          const cleaned = stripBookingPrefix(titleEl.value);
+          if (cleaned) titleEl.value = cleaned;
+        }
+        const sumEl = document.getElementById('fieldSummary');
+        if (sumEl && sumEl.value.trim() === DEFAULT_BOOKING_SUMMARY) {
+          sumEl.value = '';
+        }
+      }
+    }
+
+    async function clearBookingStatusQuick(id) {
+      if (IS_PUBLIC) return;
+      const r = reports.find(x => x.id === id);
+      if (!r || !isBookingItem(r)) return;
+
+      const cleanedTitle = stripBookingPrefix(r.title) || r.title || '工作項目';
+      const cleanedSummary = (r.summary || '').trim() === DEFAULT_BOOKING_SUMMARY ? '' : (r.summary || '');
+
+      try {
+        await db.collection(COLLECTION_NAME).doc(id).update({
+          isFutureDiary: false,
+          isPendingBooking: false,
+          isUpcoming: false,
+          workflowMode: 'standard',
+          title: cleanedTitle,
+          summary: cleanedSummary,
+          updatedAt: Date.now()
+        });
+        showToast('已消除預約，轉為正式紀錄');
+      } catch (err) {
+        console.error(err);
+        showToast('更新失敗');
+      }
     }
 
     function updateTopbarScopeUI() {
@@ -702,7 +753,7 @@
     function triggerWfScreenshot() {
       const addr = getResolvedWfAddr();
       const dStr = document.getElementById('wfDateInput').value || getLocalDateOffset(0);
-      openAlbumWorkspace(addr, dStr, '');
+      openAlbumWorkspace(addr, dStr, '', wfCategory);
     }
 
     function goWfRepair() {
@@ -764,7 +815,7 @@
           docs,
           docName: docs[0]?.name || '',
           docUrl: docs[0]?.url || '',
-          summary: isBooking ? '只作預約記錄，尚未展開工作。' : '',
+          summary: isBooking ? DEFAULT_BOOKING_SUMMARY : '',
           followup: '',
           followupLogs: [],
           photoMeta: [],
@@ -1399,6 +1450,14 @@
       showToast('已原地更新');
     }
 
+    function renderBookingBadgeHtml(r) {
+      if (!isBookingItem(r)) return '';
+      if (IS_PUBLIC) {
+        return `<span class="mode-badge mode-badge-booking">預約</span>`;
+      }
+      return `<button type="button" onclick="clearBookingStatusQuick('${r.id}')" class="mode-badge mode-badge-booking mode-badge-clickable no-print" style="border:none;" title="點擊直接消除「預約」狀態">預約 ✕</button>`;
+    }
+
     function renderScheduleSlotRow(r) {
       const tStr = (r.timeRange || '').trim() || '全日';
       const sName = r.site || '未分類';
@@ -1408,9 +1467,7 @@
       const personalTagHtml = (isPers && activeCategoryMode === 'all')
         ? `<span class="badge-personal">私人</span>`
         : '';
-      const modeTagHtml = isBookingItem(r)
-        ? `<span class="mode-badge mode-badge-booking">預約</span>`
-        : '';
+      const modeTagHtml = renderBookingBadgeHtml(r);
 
       if (!IS_PUBLIC && inlineEditId === r.id) {
         const pt = parseTimeRange(r.timeRange);
@@ -1487,7 +1544,7 @@
           <div class="schedule-slot-main">
             <div class="schedule-slot-top">
               ${isPers && activeCategoryMode === 'all' ? `<span class="badge-personal">私人</span>` : ''}
-              <span class="mode-badge mode-badge-booking">預約</span>
+              ${renderBookingBadgeHtml(r)}
               <strong style="font-size:13px;">${escapeHtml(sName)}</strong>
               ${r.title ? `<span class="t-meta">${escapeHtml(r.title)}</span>` : ''}
               ${!IS_PUBLIC ? `<button type="button" onclick="openEditor('${r.id}')" class="card-action-link green no-print">詳編</button>` : ''}
@@ -1794,16 +1851,18 @@
       }
     });
 
-    function openAlbumWorkspace(siteName = '', dateStr = '', reportId = '') {
+    function openAlbumWorkspace(siteName = '', dateStr = '', reportId = '', cat = '') {
       const url = new URL('album.html', window.location.href);
       if (siteName) url.searchParams.set('site', siteName);
       if (dateStr) url.searchParams.set('date', dateStr);
       if (reportId) url.searchParams.set('reportId', reportId);
+      const resolvedCat = cat || (activeCategoryMode === 'personal' ? 'personal' : 'company');
+      if (resolvedCat === 'personal') url.searchParams.set('category', 'personal');
       window.open(url.toString(), '_blank');
     }
 
     function openAlbumFromEditor() {
-      openAlbumWorkspace(document.getElementById('fieldSite').value.trim(), document.getElementById('fieldDate').value, editingReportId || '');
+      openAlbumWorkspace(document.getElementById('fieldSite').value.trim(), document.getElementById('fieldDate').value, editingReportId || '', editorCategory);
     }
 
     function copyText(text, msg) {
@@ -2043,7 +2102,6 @@
           const pCount = thumbs.length;
           const docs = getDocsList(r);
           const singleUrl = getSingleReportUrl(r.id);
-          const isFuture = isFutureDiaryEntry(r);
 
           const docsHtml = docs.length ? `<div class="docs-strip">
             ${docs.map((d, dIdx) => {
@@ -2082,7 +2140,7 @@
               <div class="entry-date-group">
                 <span class="t-mono" style="font-weight:700;">${escapeHtml(formatMonthDayWeekday(r.date))}</span>
                 ${r.timeRange ? `<span class="t-meta t-mono muted">${escapeHtml(r.timeRange)}</span>` : ''}
-                ${isFuture ? `<span class="mode-badge mode-badge-booking">預約</span>` : ''}
+                ${renderBookingBadgeHtml(r)}
                 ${!IS_PUBLIC ? `
                   <button type="button" onclick="openEditor('${r.id}')" class="card-action-link green no-print">詳編</button>
                   <button type="button" onclick="openFollowupModal('${r.id}')" class="card-action-link slate no-print">留言</button>
@@ -2113,7 +2171,7 @@
             ${!IS_PUBLIC ? `
               <div class="site-header-actions no-print">
                 <button type="button" onclick="openEditorForSite(decodeURIComponent('${encSite}'),decodeURIComponent('${encAss}'),'${g.category}')" class="card-action-link orange">+ 工作</button>
-                <button type="button" onclick="openAlbumWorkspace(decodeURIComponent('${encSite}'))" class="card-action-link blue">截圖</button>
+                <button type="button" onclick="openAlbumWorkspace(decodeURIComponent('${encSite}'),'','','${g.category}')" class="card-action-link blue">截圖</button>
                 ${!isPersCard ? `<button type="button" onclick="${validRepairItem ? `openRepairForRecord(reports.find(x=>x.id==='${validRepairItem.id}'))` : `showToast('需有地址同時間')`}" class="card-action-link green">修繕</button>` : ''}
                 ${!isPersCard ? `<button type="button" onclick="openFullShareModal(decodeURIComponent('${encSite}'))" class="card-action-link slate">全分享</button>` : ''}
               </div>
@@ -2514,7 +2572,8 @@
     }
 
     async function saveReport() {
-      const site = document.getElementById('fieldSite').value.trim(), title = document.getElementById('fieldTitle').value.trim();
+      const site = document.getElementById('fieldSite').value.trim();
+      let title = document.getElementById('fieldTitle').value.trim();
       if (!site || !title) return showToast('請填寫單位／分類及標題');
       const btn = document.getElementById('saveReportBtn'); btn.disabled = true; btn.textContent = '同步中...';
 
@@ -2522,6 +2581,15 @@
       const isNewSite = !reports.some(r => (r.site || '').trim() === site && getReportCategory(r) === editorCategory);
       const isFuture = Boolean(document.getElementById('fieldIsFutureDiary')?.checked) || forceUpcomingNoDate;
       const validDocs = draftDocs.filter(d => d.name.trim() || d.url.trim()).map(d => ({ name: d.name.trim() || '附件', url: d.url.trim() }));
+
+      if (!isFuture) {
+        title = stripBookingPrefix(title) || title;
+      }
+
+      let rawSummary = document.getElementById('fieldSummary').value.trim();
+      if (!isFuture && rawSummary === DEFAULT_BOOKING_SUMMARY) {
+        rawSummary = '';
+      }
 
       try {
         const photoMeta = [];
@@ -2552,6 +2620,10 @@
         const rawDateInput = (document.getElementById('fieldDate').value || '').trim();
         const dateVal = rawDateInput || (isFuture ? '' : new Date().toISOString().split('T')[0]);
 
+        const nextWorkflowMode = isFuture
+          ? 'booking'
+          : ((ex?.workflowMode && ex.workflowMode !== 'booking') ? ex.workflowMode : 'standard');
+
         await db.collection(COLLECTION_NAME).doc(docId).set({
           site,
           category: editorCategory,
@@ -2560,11 +2632,11 @@
           timeRange: buildEditorTimeValue(),
           isFutureDiary: isFuture,
           isPendingBooking: isFuture,
-          workflowMode: isFuture ? 'booking' : (ex?.workflowMode || 'standard'),
-          isUpcoming: ex ? Boolean(ex.isUpcoming) : (isNewSite || isFuture),
+          workflowMode: nextWorkflowMode,
+          isUpcoming: isFuture ? true : (ex ? false : isNewSite),
           title,
           docs: validDocs, docName: validDocs[0]?.name || '', docUrl: validDocs[0]?.url || '',
-          summary: document.getElementById('fieldSummary').value.trim(),
+          summary: rawSummary,
           followup: document.getElementById('fieldFollowup').value.trim(),
           followupLogs: ex ? (ex.followupLogs || []) : [],
           photoMeta,
