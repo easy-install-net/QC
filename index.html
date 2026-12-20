@@ -7,15 +7,98 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="report.css" />
+  <style>
+    .topbar.scope-personal { background: #1E3A5F !important; }
+    .topbar.scope-all { background: #334155 !important; }
+    .topbar-scope-btn {
+      background: transparent;
+      border: none;
+      color: #FFFFFF;
+      cursor: pointer;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: inherit;
+      line-height: inherit;
+      opacity: 0.62;
+      transition: opacity 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .topbar-scope-btn:hover { opacity: 0.92; }
+    .topbar-scope-btn.active {
+      opacity: 1;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 2px 8px;
+    }
+    .topbar-scope-btn.static-brand {
+      pointer-events: none;
+      opacity: 1;
+      background: transparent;
+      padding: 0;
+    }
+    .badge-personal {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 4px;
+      background: #E0F2FE;
+      color: #0369A1;
+      border: 1px solid #BAE6FD;
+      white-space: nowrap;
+    }
+    .site-card.is-personal-card {
+      border-left: 3px solid #0284C7;
+    }
+    .cat-switch-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .cat-pill {
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .cat-pill.active-company {
+      background: #FFF7ED;
+      border-color: #EA580C;
+      color: #C2410C;
+      font-weight: 700;
+    }
+    .cat-pill.active-personal {
+      background: #EFF6FF;
+      border-color: #0284C7;
+      color: #0369A1;
+      font-weight: 700;
+    }
+  </style>
 </head>
 <body>
 
-  <header class="topbar no-print">
+  <header id="mainTopbar" class="topbar no-print">
     <div class="container row-between" style="padding-bottom:0;">
-      <div class="row">
-        <span class="t-site brand-name">築匠設計 ARTISAN STUDIO</span>
-        <span class="topbar-sep">|</span>
-        <span class="topbar-sub" id="headerSubTitle">時間表入口</span>
+      <div class="row" style="flex-wrap:wrap;gap:4px;">
+        <button type="button" id="scopeBtnCompany" onclick="switchCategoryScope('company')" class="t-site brand-name topbar-scope-btn active">築匠設計 ARTISAN STUDIO</button>
+        <span id="privateScopeWrap" class="row hidden" style="gap:4px;">
+          <span class="topbar-sep">|</span>
+          <button type="button" id="scopeBtnPersonal" onclick="switchCategoryScope('personal')" class="topbar-sub topbar-scope-btn">私人</button>
+          <span class="topbar-sep">|</span>
+          <button type="button" id="scopeBtnAll" onclick="switchCategoryScope('all')" class="topbar-sub topbar-scope-btn">全部</button>
+        </span>
+        <span id="publicSubWrap" class="row" style="gap:4px;">
+          <span class="topbar-sep">|</span>
+          <span class="topbar-sub" id="headerSubTitle">時間表入口</span>
+        </span>
         <span id="syncBadge" class="sync-ok">連線中</span>
       </div>
       <div class="row" id="headerQuickActions">
@@ -74,6 +157,14 @@
         <button type="button" onclick="closeWorkflowModal()" class="btn-link">關閉 ✕</button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="row-between" style="background:#F8FAFC;padding:5px 8px;border-radius:4px;border:1px solid #E2E8F0;">
+          <span class="t-meta" style="font-weight:700;color:#334155;">歸類</span>
+          <div class="cat-switch-row">
+            <button type="button" id="wfCatCompany" onclick="setWfCategory('company')" class="cat-pill active-company">築匠（公司）</button>
+            <button type="button" id="wfCatPersonal" onclick="setWfCategory('personal')" class="cat-pill">私人</button>
+          </div>
+        </div>
+
         <div class="addr-combo-box">
           <div class="addr-mode-tabs">
             <button type="button" id="tabSearchAddr" class="addr-mode-tab active" onclick="switchAddrMode('search')">搜尋現有地址</button>
@@ -86,7 +177,7 @@
           <div id="addrNewPane" class="hidden">
             <input type="text" id="wfNewAddrInput" oninput="onWfNewAddrInput()" class="input-ui t-meta" placeholder="輸入新地址（例如：屯門海翠花園3座12A）" />
           </div>
-          <div class="t-meta muted">已選地址：<strong id="wfSelectedAddrDisplay">未選擇</strong></div>
+          <div class="t-meta muted"><span id="wfSelectedAddrPrefix">已選地址：</span><strong id="wfSelectedAddrDisplay">未選擇</strong></div>
         </div>
 
         <div class="grid-2">
@@ -107,7 +198,7 @@
 
         <div id="wfImmediateActions" class="row" style="flex-wrap:wrap;gap:6px;background:#FFF7ED;padding:6px;border-radius:4px;">
           <button type="button" onclick="triggerWfScreenshot()" class="btn-secondary">截圖</button>
-          <button type="button" onclick="goWfRepair()" class="btn-orange">修繕</button>
+          <button type="button" id="wfRepairBtn" onclick="goWfRepair()" class="btn-orange">修繕</button>
           <label class="btn-secondary" style="cursor:pointer;">
             <span>上傳文檔</span>
             <input type="file" id="wfDocFileInput" class="hidden" onchange="handleWfDocUpload(event)" />
@@ -133,7 +224,7 @@
           <div class="editor-band-title">1. 單位與時間</div>
           <div class="grid-3">
             <div>
-              <label class="field-label">屋苑 / 單位 *</label>
+              <label class="field-label" id="fieldSiteLabel">屋苑 / 單位 *</label>
               <input type="text" id="fieldSite" autocomplete="off" oninput="onFieldSiteInput()" onfocus="onFieldSiteInput()" class="input-ui" />
               <div id="siteSuggestBox" class="site-suggest-box hidden"></div>
             </div>
@@ -164,11 +255,16 @@
               <input type="hidden" id="fieldPeriodLabel" value="" />
             </div>
           </div>
-          <div style="margin-top:8px;">
+          <div class="row-between" style="margin-top:8px;flex-wrap:wrap;gap:8px;">
             <label class="row" style="gap:6px;cursor:pointer;user-select:none;">
               <input type="checkbox" id="fieldIsFutureDiary" style="width:15px;height:15px;accent-color:#EA580C;" />
               <span class="t-meta" style="font-weight:700;color:#9A3412;">預約</span>
             </label>
+            <div class="cat-switch-row">
+              <span class="t-meta muted" style="font-weight:600;">歸類：</span>
+              <button type="button" id="edCatCompany" onclick="setEditorCategory('company')" class="cat-pill active-company">築匠（公司）</button>
+              <button type="button" id="edCatPersonal" onclick="setEditorCategory('personal')" class="cat-pill">私人</button>
+            </div>
           </div>
         </div>
 
@@ -249,14 +345,21 @@
   <div id="siteManageModal" class="modal-backdrop hidden no-print">
     <div class="modal-box modal-sm">
       <div class="modal-head">
-        <span class="t-site">單位改名 / 合併</span>
+        <span class="t-site">單位改名 / 歸類 / 合併</span>
         <button type="button" onclick="closeSiteManageModal()" class="btn-link">關閉 ✕</button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
         <div style="padding-bottom:8px;border-bottom:1px solid #CBD5E1;display:flex;flex-direction:column;gap:6px;">
-          <div style="font-weight:700;font-size:12.5px;">1. 批量修改名稱 / @負責人</div>
-          <div><label class="field-label">單位名稱</label><input type="text" id="manageNewSite" class="input-ui t-meta" /></div>
+          <div style="font-weight:700;font-size:12.5px;">1. 批量修改名稱 / @負責人 / 歸類</div>
+          <div><label class="field-label">單位／分類名稱</label><input type="text" id="manageNewSite" class="input-ui t-meta" /></div>
           <div><label class="field-label">@負責人</label><input type="text" id="manageNewAssignee" class="input-ui t-meta" /></div>
+          <div>
+            <label class="field-label">歸類</label>
+            <div class="cat-switch-row" style="margin-top:3px;">
+              <button type="button" id="manageCatCompany" onclick="setManageCategory('company')" class="cat-pill active-company">築匠（公司）</button>
+              <button type="button" id="manageCatPersonal" onclick="setManageCategory('personal')" class="cat-pill">私人</button>
+            </div>
+          </div>
           <div style="display:flex;justify-content:flex-end;">
             <button type="button" onclick="submitRenameSite()" class="btn-orange">儲存修改</button>
           </div>
@@ -350,13 +453,19 @@
     const IS_PUBLIC = VIEW_MODE === 'public' || IS_BOSS_BRIEF || Boolean(SINGLE_REPORT_ID) || Boolean(SINGLE_SITE);
 
     let activeMainView = urlParams.get('tab') === 'reports' ? 'reports' : 'schedule';
+    let activeCategoryMode = 'company'; // 'company' | 'personal' | 'all'
+    let wfCategory = 'company';
+    let editorCategory = 'company';
+    let managingOldSite = '';
+    let managingOldCategory = 'company';
+    let manageTargetCategory = 'company';
+
     let reports = [];
     let singleReportData = null;
     let expandedSites = new Set();
     let siteChipsExpanded = true;
     let expandedDetailIds = new Set();
     let inlineEditId = null, editingReportId = null, followupTargetId = null;
-    let managingOldSite = '';
     let forceUpcomingNoDate = false;
 
     let currentWfMode = 'immediate';
@@ -378,6 +487,95 @@
 
     const canvas = document.getElementById('annotCanvas');
     const ctx = canvas.getContext('2d');
+
+    function getReportCategory(r) {
+      return r && r.category === 'personal' ? 'personal' : 'company';
+    }
+
+    function matchesActiveCategory(r) {
+      if (IS_BOSS_BRIEF) return getReportCategory(r) === 'company';
+      if (IS_PUBLIC && !SINGLE_REPORT_ID) return getReportCategory(r) === 'company';
+      if (activeCategoryMode === 'all') return true;
+      return getReportCategory(r) === activeCategoryMode;
+    }
+
+    function updateTopbarScopeUI() {
+      const topbar = document.getElementById('mainTopbar');
+      const btnComp = document.getElementById('scopeBtnCompany');
+      const btnPers = document.getElementById('scopeBtnPersonal');
+      const btnAll = document.getElementById('scopeBtnAll');
+      const privWrap = document.getElementById('privateScopeWrap');
+      const pubWrap = document.getElementById('publicSubWrap');
+
+      if (IS_PUBLIC || !isUnlocked()) {
+        topbar.classList.remove('scope-personal', 'scope-all');
+        privWrap.classList.add('hidden');
+        pubWrap.classList.remove('hidden');
+        btnComp.classList.add('static-brand');
+        btnComp.classList.remove('active');
+        return;
+      }
+
+      privWrap.classList.remove('hidden');
+      pubWrap.classList.add('hidden');
+      btnComp.classList.remove('static-brand');
+
+      topbar.classList.toggle('scope-personal', activeCategoryMode === 'personal');
+      topbar.classList.toggle('scope-all', activeCategoryMode === 'all');
+
+      btnComp.classList.toggle('active', activeCategoryMode === 'company');
+      btnPers.classList.toggle('active', activeCategoryMode === 'personal');
+      btnAll.classList.toggle('active', activeCategoryMode === 'all');
+    }
+
+    function switchCategoryScope(mode) {
+      if (IS_PUBLIC || !isUnlocked()) return;
+      activeCategoryMode = (mode === 'personal' || mode === 'all') ? mode : 'company';
+      inlineEditId = null;
+      schedulePage = 0;
+      const sel = document.getElementById('siteFilter');
+      if (sel) sel.value = 'ALL';
+      updateTopbarScopeUI();
+      updateSiteFilterOptions();
+      renderCurrentView();
+      const labelMap = { company: '築匠（公司）', personal: '私人紀錄', all: '全部顯示（公司＋私人）' };
+      showToast(labelMap[activeCategoryMode]);
+    }
+
+    function setWfCategory(cat) {
+      wfCategory = cat === 'personal' ? 'personal' : 'company';
+      document.getElementById('wfCatCompany').className = 'cat-pill' + (wfCategory === 'company' ? ' active-company' : '');
+      document.getElementById('wfCatPersonal').className = 'cat-pill' + (wfCategory === 'personal' ? ' active-personal' : '');
+
+      const isPers = wfCategory === 'personal';
+      document.getElementById('tabSearchAddr').textContent = isPers ? '搜尋現有分類' : '搜尋現有地址';
+      document.getElementById('tabNewAddr').textContent = isPers ? '寫新分類／項目' : '寫新地址';
+      document.getElementById('wfAddrSearchInput').placeholder = isPers ? '搜尋現有私人分類／項目...' : '搜尋現有屋苑／單位地址...';
+      document.getElementById('wfNewAddrInput').placeholder = isPers ? '輸入私人分類（例如：個人、家庭、財務）' : '輸入新地址（例如：屯門海翠花園3座12A）';
+      document.getElementById('wfSelectedAddrPrefix').textContent = isPers ? '已選分類：' : '已選地址：';
+      document.getElementById('wfRepairBtn').classList.toggle('hidden', isPers);
+
+      selectedWfAddr = '';
+      if (currentAddrMode === 'new') {
+        updateWfAddrLabel((document.getElementById('wfNewAddrInput').value || '').trim());
+      } else {
+        updateWfAddrLabel('');
+      }
+      renderAddrSearchResults();
+    }
+
+    function setEditorCategory(cat) {
+      editorCategory = cat === 'personal' ? 'personal' : 'company';
+      document.getElementById('edCatCompany').className = 'cat-pill' + (editorCategory === 'company' ? ' active-company' : '');
+      document.getElementById('edCatPersonal').className = 'cat-pill' + (editorCategory === 'personal' ? ' active-personal' : '');
+      document.getElementById('fieldSiteLabel').textContent = editorCategory === 'personal' ? '私人分類 / 項目 *' : '屋苑 / 單位 *';
+    }
+
+    function setManageCategory(cat) {
+      manageTargetCategory = cat === 'personal' ? 'personal' : 'company';
+      document.getElementById('manageCatCompany').className = 'cat-pill' + (manageTargetCategory === 'company' ? ' active-company' : '');
+      document.getElementById('manageCatPersonal').className = 'cat-pill' + (manageTargetCategory === 'personal' ? ' active-personal' : '');
+    }
 
     function getLocalDateOffset(dayOffset = 0) {
       const d = new Date();
@@ -407,6 +605,9 @@
       document.getElementById('wfNoteInput').value = '';
       updateWfAddrLabel('');
 
+      const defaultCat = activeCategoryMode === 'personal' ? 'personal' : 'company';
+      setWfCategory(defaultCat);
+
       const titleEl = document.getElementById('wfModalTitle');
       const badgeEl = document.getElementById('wfModeBadge');
       const dateEl = document.getElementById('wfDateInput');
@@ -420,7 +621,7 @@
         badgeEl.className = 'mode-badge mode-badge-immediate';
         dateEl.value = getLocalDateOffset(0);
         timeEl.value = getNowHHMM();
-        noteLabelEl.textContent = '有人叫我做嘢／即時處理內容';
+        noteLabelEl.textContent = wfCategory === 'personal' ? '私人即時記錄內容' : '有人叫我做嘢／即時處理內容';
         immBoxEl.classList.remove('hidden');
       } else {
         titleEl.textContent = '預約';
@@ -468,11 +669,14 @@
     function renderAddrSearchResults() {
       const q = (document.getElementById('wfAddrSearchInput').value || '').trim().toLowerCase();
       const box = document.getElementById('wfAddrSearchList');
-      const allSites = getAllUniqueSites();
+      const allSites = getAllUniqueSites(wfCategory);
       const matched = allSites.filter(s => !q || s.toLowerCase().includes(q)).slice(0, 10);
 
       if (!matched.length) {
-        box.innerHTML = `<div class="t-meta muted">搵唔到現有地址，可切去「寫新地址」。</div>`;
+        const emptyHint = wfCategory === 'personal'
+          ? '搵唔到現有私人分類，可切去「寫新分類／項目」。'
+          : '搵唔到現有地址，可切去「寫新地址」。';
+        box.innerHTML = `<div class="t-meta muted">${emptyHint}</div>`;
         box.classList.remove('hidden');
         return;
       }
@@ -529,7 +733,7 @@
 
     async function saveWorkflowEntry() {
       const site = getResolvedWfAddr();
-      if (!site) return showToast('請先揀或寫地址');
+      if (!site) return showToast(wfCategory === 'personal' ? '請先揀或寫私人分類' : '請先揀或寫地址');
 
       const dateVal = document.getElementById('wfDateInput').value || (currentWfMode === 'booking' ? getLocalDateOffset(1) : getLocalDateOffset(0));
       const timeVal = (document.getElementById('wfTimeInput').value || '').trim() || (currentWfMode === 'immediate' ? getNowHHMM() : '');
@@ -548,6 +752,7 @@
         const docId = 'rep-' + Date.now();
         await db.collection(COLLECTION_NAME).doc(docId).set({
           site,
+          category: wfCategory,
           assignee: '',
           date: dateVal,
           timeRange: timeVal,
@@ -589,15 +794,18 @@
       if (IS_PUBLIC) {
         gate.classList.add('hidden');
         lockBtn.classList.add('hidden');
+        updateTopbarScopeUI();
         return true;
       }
       if (isUnlocked()) {
         gate.classList.add('hidden');
         lockBtn.classList.remove('hidden');
+        updateTopbarScopeUI();
         return true;
       }
       lockBtn.classList.add('hidden');
       gate.classList.remove('hidden');
+      updateTopbarScopeUI();
       setTimeout(() => document.getElementById('passcodeInput')?.focus(), 50);
       return false;
     }
@@ -610,12 +818,19 @@
       localStorage.setItem(PASSCODE_STORAGE_KEY, '1');
       document.getElementById('passcodeInput').value = '';
       checkPasscodeGate();
+      updateSiteFilterOptions();
+      renderCurrentView();
       showToast('已解鎖');
     }
 
     function lockSystem() {
+      activeCategoryMode = 'company';
+      const sel = document.getElementById('siteFilter');
+      if (sel) sel.value = 'ALL';
       localStorage.removeItem(PASSCODE_STORAGE_KEY);
       checkPasscodeGate();
+      updateSiteFilterOptions();
+      renderCurrentView();
       showToast('已鎖定');
     }
 
@@ -719,8 +934,16 @@
       return s || e || '';
     }
 
-    function getAllUniqueSites() {
-      return [...new Set(reports.map(r => (r.site || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    function getAllUniqueSites(catFilter = null) {
+      return [...new Set(
+        reports
+          .filter(r => {
+            if (catFilter) return getReportCategory(r) === catFilter;
+            return matchesActiveCategory(r);
+          })
+          .map(r => (r.site || '').trim())
+          .filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
     }
 
     function scoreSiteSimilarity(candidate, query) {
@@ -745,7 +968,7 @@
       const box = document.getElementById('siteSuggestBox');
       if (!box) return;
       const val = (document.getElementById('fieldSite').value || '').trim();
-      const allSites = getAllUniqueSites();
+      const allSites = getAllUniqueSites(editorCategory);
       if (!allSites.length) { box.classList.add('hidden'); return; }
 
       let matched = [];
@@ -765,8 +988,9 @@
         return;
       }
 
+      const titleLabel = editorCategory === 'personal' ? '現有私人分類：' : '現有地址：';
       box.innerHTML = `
-        <div class="site-suggest-title">現有地址：</div>
+        <div class="site-suggest-title">${titleLabel}</div>
         <div class="site-suggest-list">
           ${matched.map(s => `<button type="button" onclick="pickSuggestedSite('${escapeAttr(s)}')" class="site-suggest-item">${escapeHtml(s)}</button>`).join('')}
         </div>`;
@@ -775,7 +999,7 @@
 
     function pickSuggestedSite(siteName) {
       document.getElementById('fieldSite').value = siteName;
-      const found = reports.find(r => r.site === siteName && r.assignee);
+      const found = reports.find(r => r.site === siteName && getReportCategory(r) === editorCategory && r.assignee);
       const assEl = document.getElementById('fieldAssignee');
       if (found && !assEl.value.trim()) assEl.value = found.assignee;
       document.getElementById('siteSuggestBox').classList.add('hidden');
@@ -816,7 +1040,7 @@
       if (!siteName || sel.value === siteName) {
         sel.value = 'ALL';
         renderReportList();
-        showToast('全部單位');
+        showToast(activeCategoryMode === 'personal' ? '全部分類' : '全部單位');
       } else {
         updateSiteFilterOptions();
         sel.value = siteName;
@@ -884,7 +1108,7 @@
       if (SINGLE_REPORT_ID) {
         enterCleanPublicUI('單一日記報告');
         db.collection(COLLECTION_NAME).doc(SINGLE_REPORT_ID).onSnapshot(doc => {
-          if (!doc.exists) {
+          if (!doc.exists || getReportCategory(doc.data()) === 'personal') {
             document.getElementById('reportListContainer').innerHTML = `<div style="background:#FFF;padding:16px;margin-top:8px;text-align:center;" class="muted">無紀錄</div>`;
             return;
           }
@@ -898,7 +1122,7 @@
       if (SINGLE_SITE) {
         enterCleanPublicUI('單位記錄');
         db.collection(COLLECTION_NAME).where('site', '==', SINGLE_SITE).onSnapshot(snap => {
-          reports = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          reports = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => getReportCategory(r) === 'company');
           renderReportList();
         });
         return;
@@ -924,6 +1148,7 @@
       document.getElementById('lockSystemBtn').classList.add('hidden');
       document.getElementById('standalonePrintBtn').classList.add('hidden');
       document.getElementById('filterBar').classList.add('hidden');
+      updateTopbarScopeUI();
     }
 
     function renderBossBriefAttachments(r) {
@@ -947,7 +1172,7 @@
 
     function renderBossBriefCleanView() {
       const container = document.getElementById('reportListContainer');
-      const valid = reports.filter(r => (r.site || r.title) && !isFutureDiaryEntry(r));
+      const valid = reports.filter(r => (r.site || r.title) && !isFutureDiaryEntry(r) && getReportCategory(r) === 'company');
       const dayGroups = getScheduleDayGroups(valid);
       if (!dayGroups.length) {
         container.innerHTML = `<div style="background:#FFF;padding:16px;margin-top:8px;text-align:center;" class="muted">暫無紀錄</div>`;
@@ -988,6 +1213,7 @@
       document.getElementById('lockSystemBtn').classList.add('hidden');
       document.getElementById('filterBar').classList.add('hidden');
       document.getElementById('headerSubTitle').textContent = subLabel;
+      updateTopbarScopeUI();
     }
 
     function setSyncStatus(text, ok = true) {
@@ -1060,6 +1286,7 @@
 
       return reports.filter(r => {
         if (!r.site && !r.title) return false;
+        if (!matchesActiveCategory(r)) return false;
         if (siteVal !== 'ALL' && r.site !== siteVal) {
           return false;
         }
@@ -1177,6 +1404,10 @@
       const sName = r.site || '未分類';
       const encSite = encodeURIComponent(sName);
       const isDetailOpen = expandedDetailIds.has(r.id);
+      const isPers = getReportCategory(r) === 'personal';
+      const personalTagHtml = (isPers && activeCategoryMode === 'all')
+        ? `<span class="badge-personal">私人</span>`
+        : '';
       const modeTagHtml = isBookingItem(r)
         ? `<span class="mode-badge mode-badge-booking">預約</span>`
         : '';
@@ -1223,6 +1454,7 @@
         </div>
         <div class="schedule-slot-main">
           <div class="schedule-slot-top">
+            ${personalTagHtml}
             ${modeTagHtml}
             <button type="button" onclick="jumpToSingleSite(decodeURIComponent('${encSite}'))" class="schedule-site-btn">${escapeHtml(sName)}</button>
             ${r.assignee ? `<span class="t-meta muted">${escapeHtml(r.assignee)}</span>` : ''}
@@ -1247,12 +1479,14 @@
         const dLabel = formatMonthDayWeekday(r.date);
         const tLabel = (r.timeRange || '').trim();
         const sName = r.site || '未分類';
+        const isPers = getReportCategory(r) === 'personal';
         return `<div class="schedule-slot-row" style="padding:5px 0;">
           <div class="schedule-time-col" style="width:130px;">
             <span class="t-mono schedule-time-tag">${escapeHtml(dLabel)}${tLabel ? ' ' + escapeHtml(tLabel) : ''}</span>
           </div>
           <div class="schedule-slot-main">
             <div class="schedule-slot-top">
+              ${isPers && activeCategoryMode === 'all' ? `<span class="badge-personal">私人</span>` : ''}
               <span class="mode-badge mode-badge-booking">預約</span>
               <strong style="font-size:13px;">${escapeHtml(sName)}</strong>
               ${r.title ? `<span class="t-meta">${escapeHtml(r.title)}</span>` : ''}
@@ -1316,18 +1550,20 @@
         return;
       }
 
+      const countUnitWord = activeCategoryMode === 'company' ? '個地盤' : '項';
       const daysHtml = visibleDays.map(g => {
         const dayLabel = formatMonthDayWeekday(g.date);
         const slotHtml = g.items.map(r => renderScheduleSlotRow(r)).join('');
+        const hasCompanyItems = g.items.some(r => getReportCategory(r) === 'company' && !isFutureDiaryEntry(r));
 
         return `<div class="schedule-day-card">
           <div class="schedule-day-head row-between">
             <div class="row">
               <span class="t-site t-mono" style="font-size:13px;">${escapeHtml(dayLabel)}</span>
-              <span class="t-meta muted">${g.items.length} 個地盤</span>
+              <span class="t-meta muted">${g.items.length} ${countUnitWord}</span>
               ${!IS_PUBLIC ? `<button type="button" onclick="openEditorForDate('${escapeAttr(g.date)}')" class="schedule-add-btn no-print">+ 加工作</button>` : ''}
             </div>
-            ${g.date !== '未定日期' ? `<button type="button" onclick="openDailyShareModal('${escapeAttr(g.date)}')" class="card-action-link blue no-print">分享</button>` : ''}
+            ${(g.date !== '未定日期' && hasCompanyItems && activeCategoryMode !== 'personal') ? `<button type="button" onclick="openDailyShareModal('${escapeAttr(g.date)}')" class="card-action-link blue no-print">分享</button>` : ''}
           </div>
           <div class="schedule-day-body">
             ${slotHtml}
@@ -1454,8 +1690,8 @@
     }
 
     function openDailyShareModal(dateStr) {
-      const dayItems = reports.filter(r => r.date === dateStr && !isFutureDiaryEntry(r));
-      if (!dayItems.length) return showToast('當日無紀錄');
+      const dayItems = reports.filter(r => r.date === dateStr && !isFutureDiaryEntry(r) && getReportCategory(r) === 'company');
+      if (!dayItems.length) return showToast('當日無公司紀錄');
       const dayLabel = formatMonthDayWeekday(dateStr);
       const first = dayItems[0];
       const shareUrl = getSingleReportUrl(first.id);
@@ -1468,7 +1704,7 @@
       document.getElementById('shareModalTitle').textContent = `日期分享：${dayLabel}`;
       document.getElementById('shareModalBody').innerHTML = `
         <div>
-          <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(dayLabel)}（共 ${dayItems.length} 項）</div>
+          <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(dayLabel)}（共 ${dayItems.length} 項公司紀錄）</div>
           <div class="row">
             <button type="button" onclick="copyWaMsg('client','${encSite}','${eDate}','${eTitle}','${eUrl}')" class="btn-wa">客人</button>
             <button type="button" onclick="copyWaMsg('factory','${encSite}','${eDate}','${eTitle}','${eUrl}')" class="btn-orange">師傅/廠</button>
@@ -1481,7 +1717,7 @@
 
     function openFullShareModal(siteName) {
       if (!siteName) return showToast('請先揀單位');
-      const items = reports.filter(r => r.site === siteName).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const items = reports.filter(r => r.site === siteName && getReportCategory(r) === 'company').sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const siteUrl = getSingleSiteUrl(siteName);
       const latestDate = items[0]?.date || '';
       const encSite = encodeURIComponent(siteName);
@@ -1502,7 +1738,7 @@
 
     function openSingleShareModal(recordId) {
       const r = reports.find(x => x.id === recordId);
-      if (!r) return;
+      if (!r || getReportCategory(r) === 'personal') return showToast('私人紀錄不開放對外分享');
       const rUrl = getSingleReportUrl(r.id);
       const encSite = encodeURIComponent(r.site || '');
       const eDate = encodeURIComponent(r.date || '');
@@ -1583,7 +1819,8 @@
     function updateSiteFilterOptions() {
       const select = document.getElementById('siteFilter'), cur = select.value;
       const sites = getAllUniqueSites();
-      select.innerHTML = '<option value="ALL">全部單位</option>' + sites.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      const allLabel = activeCategoryMode === 'personal' ? '全部分類' : '全部單位';
+      select.innerHTML = `<option value="ALL">${allLabel}</option>` + sites.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
       if (sites.includes(cur)) select.value = cur;
       else select.value = 'ALL';
     }
@@ -1657,22 +1894,25 @@
       return st || en || '';
     }
 
-    function openSiteManageModal(oldSite, oldAssignee) {
+    function openSiteManageModal(oldSite, oldAssignee, oldCat = 'company') {
       managingOldSite = oldSite;
+      managingOldCategory = oldCat === 'personal' ? 'personal' : 'company';
+      setManageCategory(managingOldCategory);
+
       document.getElementById('manageNewSite').value = oldSite || '';
       document.getElementById('manageNewAssignee').value = oldAssignee || '';
-      const count = reports.filter(r => r.site === oldSite).length;
+      const count = reports.filter(r => r.site === oldSite && getReportCategory(r) === managingOldCategory).length;
       document.getElementById('mergeHintText').textContent = `「${oldSite}」（${count}條）合併至：`;
 
-      const otherSites = getAllUniqueSites()
+      const otherSites = getAllUniqueSites(managingOldCategory)
         .filter(s => s !== oldSite)
         .sort((a, b) => scoreSiteSimilarity(b, oldSite) - scoreSiteSimilarity(a, oldSite));
 
       const sel = document.getElementById('manageMergeTarget');
       if (!otherSites.length) {
-        sel.innerHTML = `<option value="">無其他單位</option>`;
+        sel.innerHTML = `<option value="">無其他同類單位</option>`;
       } else {
-        sel.innerHTML = `<option value="">-- 選擇地址 --</option>` +
+        sel.innerHTML = `<option value="">-- 選擇地址／分類 --</option>` +
           otherSites.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
       }
       document.getElementById('siteManageModal').classList.remove('hidden');
@@ -1688,10 +1928,11 @@
       if (!newSite) return showToast('名稱不能為空');
 
       const batch = db.batch();
-      reports.filter(r => r.site === managingOldSite).forEach(r => {
+      reports.filter(r => r.site === managingOldSite && getReportCategory(r) === managingOldCategory).forEach(r => {
         batch.update(db.collection(COLLECTION_NAME).doc(r.id), {
           site: newSite,
           assignee: newAss,
+          category: manageTargetCategory,
           updatedAt: Date.now()
         });
       });
@@ -1705,11 +1946,11 @@
 
     async function submitMergeSite() {
       const targetSite = document.getElementById('manageMergeTarget').value;
-      if (!targetSite) return showToast('請選地址');
-      const itemsToMerge = reports.filter(r => r.site === managingOldSite);
+      if (!targetSite) return showToast('請選目標');
+      const itemsToMerge = reports.filter(r => r.site === managingOldSite && getReportCategory(r) === managingOldCategory);
       if (!confirmYAction(`合併「${managingOldSite}」至「${targetSite}」？`)) return;
 
-      const targetRefItem = reports.find(r => r.site === targetSite && r.assignee);
+      const targetRefItem = reports.find(r => r.site === targetSite && getReportCategory(r) === managingOldCategory && r.assignee);
       const batch = db.batch();
       itemsToMerge.forEach(r => {
         const upd = { site: targetSite, updatedAt: Date.now() };
@@ -1777,14 +2018,21 @@
 
       const groups = [], map = {};
       filtered.forEach(r => {
-        const k = r.site || '未分類';
-        if (!map[k]) { map[k] = { site: k, assignee: r.assignee || '', items: [] }; groups.push(map[k]); }
+        const cat = getReportCategory(r);
+        const sName = r.site || '未分類';
+        const k = `${cat}::${sName}`;
+        if (!map[k]) {
+          map[k] = { key: k, category: cat, site: sName, assignee: r.assignee || '', items: [] };
+          groups.push(map[k]);
+        }
         map[k].items.push(r);
       });
       groups.forEach(g => g.items.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0)));
 
       const cardsHtml = groups.map(g => {
-        const encSite = encodeURIComponent(g.site), encAss = encodeURIComponent(g.assignee || g.items[0].assignee || '');
+        const isPersCard = g.category === 'personal';
+        const encSite = encodeURIComponent(g.site);
+        const encAss = encodeURIComponent(g.assignee || g.items[0].assignee || '');
         const isSingleFiltered = Boolean(SINGLE_SITE || (siteVal && siteVal !== 'ALL'));
         const isExp = isSingleFiltered ? true : expandedSites.has(g.site);
         const vis = isExp ? g.items : g.items.slice(0, 3);
@@ -1809,18 +2057,22 @@
                 </div>
                 ${!IS_PUBLIC ? `<div class="doc-actions no-print">
                   <label class="card-action-link slate" style="cursor:pointer;"><span>換</span><input type="file" class="hidden" onchange="replaceReportDoc('${r.id}',${dIdx},event)" /></label>
-                  ${d.url ? `<button type="button" onclick="openFileShareModal('${escapeAttr(g.site)}','${escapeAttr(r.date||'')}','${escapeAttr(d.name||'附件')}','${escapeAttr(d.url)}')" class="card-action-link blue">文件分享</button>` : ''}
+                  ${(d.url && !isPersCard) ? `<button type="button" onclick="openFileShareModal('${escapeAttr(g.site)}','${escapeAttr(r.date||'')}','${escapeAttr(d.name||'附件')}','${escapeAttr(d.url)}')" class="card-action-link blue">文件分享</button>` : ''}
                   <button type="button" onclick="removeReportDoc('${r.id}',${dIdx})" class="box-cross-btn" title="刪除">✕</button>
                 </div>` : ''}
               </div>`;
             }).join('')}
           </div>` : '';
 
-         const thumbsHtml = pCount ? `<div class="thumbs" style="display:flex;flex-wrap:wrap;gap:6px;max-width:100%;">${thumbs.map(t => `<a href="${escapeHtml(singleUrl)}" target="${IS_PUBLIC ? '_self' : '_blank'}" class="thumb-box" style="flex:0 0 auto;width:64px;height:64px;overflow:hidden;"><img loading="lazy" decoding="async" src="${t.src}" style="width:100%;height:100%;object-fit:cover;display:block;" /></a>`).join('')}</div>` : '';
+          const thumbsHtml = pCount ? `<div class="thumbs" style="display:flex;flex-wrap:wrap;gap:6px;max-width:100%;">${thumbs.map(t =>
+            isPersCard
+              ? `<span onclick="openEditor('${r.id}')" class="thumb-box" style="cursor:pointer;flex:0 0 auto;width:64px;height:64px;overflow:hidden;"><img loading="lazy" decoding="async" src="${t.src}" style="width:100%;height:100%;object-fit:cover;display:block;" /></span>`
+              : `<a href="${escapeHtml(singleUrl)}" target="${IS_PUBLIC ? '_self' : '_blank'}" class="thumb-box" style="flex:0 0 auto;width:64px;height:64px;overflow:hidden;"><img loading="lazy" decoding="async" src="${t.src}" style="width:100%;height:100%;object-fit:cover;display:block;" /></a>`
+          ).join('')}</div>` : '';
 
           const actionGroupHtml = !IS_PUBLIC ? `
             <div class="record-actions-bar no-print">
-              <button type="button" onclick="openSingleShareModal('${r.id}')" class="card-action-link blue">單分享</button>
+              ${!isPersCard ? `<button type="button" onclick="openSingleShareModal('${r.id}')" class="card-action-link blue">單分享</button>` : ''}
               <button type="button" onclick="deleteReport('${r.id}')" class="box-cross-btn" title="刪除">✕</button>
             </div>
           ` : '';
@@ -1848,21 +2100,22 @@
           </div>`;
         }).join('');
 
-        return `<div class="site-card">
+        return `<div class="site-card ${isPersCard ? 'is-personal-card' : ''}">
           <div class="site-header row-between">
             <div class="row" style="gap:4px;">
-             ${!SINGLE_SITE
+              ${(isPersCard && activeCategoryMode === 'all') ? `<span class="badge-personal">私人</span>` : ''}
+              ${!SINGLE_SITE
                 ? `<button type="button" onclick="toggleSiteFilterByAddress(decodeURIComponent('${encSite}'))" class="site-title-btn"><span class="site-title-arrow" aria-hidden="true">▸</span><span>${escapeHtml(g.site)}</span></button>`
                 : `<span class="t-site" style="font-size:14px;font-weight:800;letter-spacing:0.02em;display:inline-flex;align-items:center;gap:4px;"><span class="site-title-arrow" aria-hidden="true">▸</span><span>${escapeHtml(g.site)}</span></span>`}
               ${g.assignee ? `<span class="muted t-meta" style="margin-left:4px;font-size:12px;">${escapeHtml(g.assignee)}</span>` : ''}
-              ${!IS_PUBLIC ? `<button type="button" onclick="openSiteManageModal(decodeURIComponent('${encSite}'),decodeURIComponent('${encAss}'))" class="btn-link no-print" style="padding:0 2px;">✏️</button>` : ''}
+              ${!IS_PUBLIC ? `<button type="button" onclick="openSiteManageModal(decodeURIComponent('${encSite}'),decodeURIComponent('${encAss}'),'${g.category}')" class="btn-link no-print" style="padding:0 2px;">✏️</button>` : ''}
             </div>
             ${!IS_PUBLIC ? `
               <div class="site-header-actions no-print">
-                <button type="button" onclick="openEditorForSite(decodeURIComponent('${encSite}'),decodeURIComponent('${encAss}'))" class="card-action-link orange">+ 工作</button>
+                <button type="button" onclick="openEditorForSite(decodeURIComponent('${encSite}'),decodeURIComponent('${encAss}'),'${g.category}')" class="card-action-link orange">+ 工作</button>
                 <button type="button" onclick="openAlbumWorkspace(decodeURIComponent('${encSite}'))" class="card-action-link blue">截圖</button>
-                <button type="button" onclick="${validRepairItem ? `openRepairForRecord(reports.find(x=>x.id==='${validRepairItem.id}'))` : `showToast('需有地址同時間')`}" class="card-action-link green">修繕</button>
-                <button type="button" onclick="openFullShareModal(decodeURIComponent('${encSite}'))" class="card-action-link slate">全分享</button>
+                ${!isPersCard ? `<button type="button" onclick="${validRepairItem ? `openRepairForRecord(reports.find(x=>x.id==='${validRepairItem.id}'))` : `showToast('需有地址同時間')`}" class="card-action-link green">修繕</button>` : ''}
+                ${!isPersCard ? `<button type="button" onclick="openFullShareModal(decodeURIComponent('${encSite}'))" class="card-action-link slate">全分享</button>` : ''}
               </div>
             ` : ''}
           </div>
@@ -1925,8 +2178,9 @@
       e.target.value = '';
     }
 
-    function openEditorForSite(site, ass) {
+    function openEditorForSite(site, ass, cat = null) {
       openEditor(null);
+      if (cat) setEditorCategory(cat);
       document.getElementById('fieldSite').value = site;
       document.getElementById('fieldAssignee').value = ass || '';
       document.getElementById('siteSuggestBox').classList.add('hidden');
@@ -1949,6 +2203,7 @@
       if (id) {
         const r = reports.find(x => x.id === id); if (!r) return;
         document.getElementById('editorModalTitle').textContent = '編輯';
+        setEditorCategory(getReportCategory(r));
         document.getElementById('fieldSite').value = r.site || ''; document.getElementById('fieldAssignee').value = r.assignee || '';
         document.getElementById('fieldDate').value = r.date || '';
         const pt = parseTimeRange(r.timeRange);
@@ -1966,13 +2221,15 @@
         draftPhotos = JSON.parse(JSON.stringify(loadedPhotos));
         originalPhotoIds = draftPhotos.map(p => p.id);
       } else {
-        document.getElementById('editorModalTitle').textContent = '新增單位';
+        const defaultCat = activeCategoryMode === 'personal' ? 'personal' : 'company';
+        setEditorCategory(defaultCat);
+        document.getElementById('editorModalTitle').textContent = defaultCat === 'personal' ? '新增私人紀錄' : '新增單位';
         ['fieldSite','fieldAssignee','fieldTimeStart','fieldDurationHours','fieldTimeEnd','fieldPeriodLabel','fieldTitle','fieldSummary','fieldFollowup'].forEach(k => document.getElementById(k).value = '');
         document.getElementById('fieldIsFutureDiary').checked = false;
         const curFilter = document.getElementById('siteFilter').value;
         if (curFilter && curFilter !== 'ALL') {
           document.getElementById('fieldSite').value = curFilter;
-          const found = reports.find(r => r.site === curFilter && r.assignee);
+          const found = reports.find(r => r.site === curFilter && matchesActiveCategory(r) && r.assignee);
           if (found) document.getElementById('fieldAssignee').value = found.assignee;
         }
         document.getElementById('fieldDate').value = forceUpcomingNoDate ? '' : new Date().toISOString().split('T')[0];
@@ -2258,11 +2515,11 @@
 
     async function saveReport() {
       const site = document.getElementById('fieldSite').value.trim(), title = document.getElementById('fieldTitle').value.trim();
-      if (!site || !title) return showToast('請填寫單位及標題');
+      if (!site || !title) return showToast('請填寫單位／分類及標題');
       const btn = document.getElementById('saveReportBtn'); btn.disabled = true; btn.textContent = '同步中...';
 
       const docId = editingReportId || ('rep-' + Date.now()), ex = reports.find(r => r.id === docId);
-      const isNewSite = !reports.some(r => (r.site || '').trim() === site);
+      const isNewSite = !reports.some(r => (r.site || '').trim() === site && getReportCategory(r) === editorCategory);
       const isFuture = Boolean(document.getElementById('fieldIsFutureDiary')?.checked) || forceUpcomingNoDate;
       const validDocs = draftDocs.filter(d => d.name.trim() || d.url.trim()).map(d => ({ name: d.name.trim() || '附件', url: d.url.trim() }));
 
@@ -2296,7 +2553,9 @@
         const dateVal = rawDateInput || (isFuture ? '' : new Date().toISOString().split('T')[0]);
 
         await db.collection(COLLECTION_NAME).doc(docId).set({
-          site, assignee: document.getElementById('fieldAssignee').value.trim(),
+          site,
+          category: editorCategory,
+          assignee: document.getElementById('fieldAssignee').value.trim(),
           date: dateVal,
           timeRange: buildEditorTimeValue(),
           isFutureDiary: isFuture,
