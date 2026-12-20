@@ -200,7 +200,7 @@
 
         <div>
           <label class="field-label" id="wfNoteLabel">工作內容／指令</label>
-          <textarea id="wfNoteInput" rows="2" class="input-ui t-meta" placeholder="寫低有人叫你做乜，或未展開嘅預約記錄..."></textarea>
+          <textarea id="wfNoteInput" rows="2" class="input-ui t-meta" placeholder="輸入工作或預約內容（選填）..."></textarea>
         </div>
 
         <div id="wfImmediateActions" class="row" style="flex-wrap:wrap;gap:6px;background:#FFF7ED;padding:6px;border-radius:4px;">
@@ -236,7 +236,7 @@
               <div id="siteSuggestBox" class="site-suggest-box hidden"></div>
             </div>
             <div><label class="field-label">@負責人</label><input type="text" id="fieldAssignee" class="input-ui" /></div>
-            <div><label class="field-label">標題 *</label><input type="text" id="fieldTitle" class="input-ui" /></div>
+            <div><label class="field-label">標題</label><input type="text" id="fieldTitle" class="input-ui" /></div>
           </div>
           <div class="grid-2" style="margin-top:6px;">
             <div><label class="field-label">日期（留空＝未有日期）</label><input type="date" id="fieldDate" class="input-ui" /></div>
@@ -475,6 +475,7 @@
     let expandedDetailIds = new Set();
     let inlineEditId = null, editingReportId = null, followupTargetId = null;
     let forceUpcomingNoDate = false;
+    let autoCleanedLegacyIds = new Set();
 
     let currentWfMode = 'immediate';
     let currentAddrMode = 'search';
@@ -507,20 +508,54 @@
       return getReportCategory(r) === activeCategoryMode;
     }
 
-    function stripBookingPrefix(titleStr) {
-      return String(titleStr || '').replace(/^\[預約[·・]?未展開\]\s*/u, '').trim();
+    // 徹底清除舊版預約自動塞入嘅冗長預設文字
+    function cleanBookingTitle(str) {
+      let s = String(str || '').replace(/^\[預約[·・]?未展開\]\s*/u, '').trim();
+      if (s === '預約記錄（未展開工作）' || s === '預約記錄(未展開工作)') s = '';
+      return s;
+    }
+
+    function cleanBookingSummary(str) {
+      const s = String(str || '').trim();
+      if (s === DEFAULT_BOOKING_SUMMARY || s === '只作預約記錄，尚未展開工作') return '';
+      return s;
+    }
+
+    // 背景自動清理舊紀錄入面嘅預設廢話
+    function autoCleanLegacyBookingTexts(list) {
+      if (IS_PUBLIC || !isUnlocked()) return;
+      const toFix = [];
+      list.forEach(r => {
+        if (!r.id || autoCleanedLegacyIds.has(r.id)) return;
+        const origTitle = r.title || '';
+        const origSum = r.summary || '';
+        const nextTitle = cleanBookingTitle(origTitle);
+        const nextSum = cleanBookingSummary(origSum);
+        if (nextTitle !== origTitle || nextSum !== origSum) {
+          autoCleanedLegacyIds.add(r.id);
+          toFix.push({ id: r.id, title: nextTitle, summary: nextSum });
+        }
+      });
+      if (!toFix.length) return;
+      const batch = db.batch();
+      toFix.forEach(item => {
+        batch.update(db.collection(COLLECTION_NAME).doc(item.id), {
+          title: item.title,
+          summary: item.summary
+        });
+      });
+      batch.commit().catch(() => {});
     }
 
     function onToggleEditorBookingCheckbox(checked) {
       if (!checked) {
         const titleEl = document.getElementById('fieldTitle');
         if (titleEl && titleEl.value) {
-          const cleaned = stripBookingPrefix(titleEl.value);
-          if (cleaned) titleEl.value = cleaned;
+          titleEl.value = cleanBookingTitle(titleEl.value);
         }
         const sumEl = document.getElementById('fieldSummary');
-        if (sumEl && sumEl.value.trim() === DEFAULT_BOOKING_SUMMARY) {
-          sumEl.value = '';
+        if (sumEl && sumEl.value) {
+          sumEl.value = cleanBookingSummary(sumEl.value);
         }
       }
     }
@@ -530,8 +565,8 @@
       const r = reports.find(x => x.id === id);
       if (!r || !isBookingItem(r)) return;
 
-      const cleanedTitle = stripBookingPrefix(r.title) || r.title || '工作項目';
-      const cleanedSummary = (r.summary || '').trim() === DEFAULT_BOOKING_SUMMARY ? '' : (r.summary || '');
+      const cleanedTitle = cleanBookingTitle(r.title);
+      const cleanedSummary = cleanBookingSummary(r.summary);
 
       try {
         await db.collection(COLLECTION_NAME).doc(id).update({
@@ -680,7 +715,7 @@
         badgeEl.className = 'mode-badge mode-badge-booking';
         dateEl.value = getLocalDateOffset(1);
         timeEl.value = '';
-        noteLabelEl.textContent = '今天之後預約記錄（只作記錄，未展開工作）';
+        noteLabelEl.textContent = '預約事項／備註（選填）';
         immBoxEl.classList.add('hidden');
       }
 
@@ -791,8 +826,8 @@
       const rawNote = (document.getElementById('wfNoteInput').value || '').trim();
 
       const isBooking = currentWfMode === 'booking';
-      const prefix = isBooking ? '[預約·未展開] ' : '';
-      const title = `${prefix}${rawNote || (isBooking ? '預約記錄（未展開工作）' : '即時跟進項目')}`;
+      // 預約唔再自動塞「[預約·未展開] 預約記錄（未展開工作）」同埋「只作預約記錄，尚未展開工作。」
+      const title = isBooking ? rawNote : (rawNote || '即時跟進項目');
       const docs = wfUploadedDoc ? [wfUploadedDoc] : [];
 
       const btn = document.getElementById('wfSaveBtn');
@@ -815,7 +850,7 @@
           docs,
           docName: docs[0]?.name || '',
           docUrl: docs[0]?.url || '',
-          summary: isBooking ? DEFAULT_BOOKING_SUMMARY : '',
+          summary: '',
           followup: '',
           followupLogs: [],
           photoMeta: [],
@@ -869,6 +904,7 @@
       localStorage.setItem(PASSCODE_STORAGE_KEY, '1');
       document.getElementById('passcodeInput').value = '';
       checkPasscodeGate();
+      autoCleanLegacyBookingTexts(reports);
       updateSiteFilterOptions();
       renderCurrentView();
       showToast('已解鎖');
@@ -1187,6 +1223,7 @@
       db.collection(COLLECTION_NAME).orderBy('createdAt', 'desc').onSnapshot(snap => {
         setSyncStatus(snap.metadata.fromCache ? '快取' : '已同步', true);
         reports = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        autoCleanLegacyBookingTexts(reports);
         updateSiteFilterOptions();
         renderCurrentView();
       }, () => setSyncStatus('離線', false));
@@ -1234,6 +1271,8 @@
         const rowsHtml = g.items.map(r => {
           const t = (r.timeRange || '').trim() || '全日';
           const sName = r.site || '未分類';
+          const dispTitle = cleanBookingTitle(r.title);
+          const dispSum = cleanBookingSummary(r.summary);
           const latestLog = Array.isArray(r.followupLogs) && r.followupLogs.length ? r.followupLogs[r.followupLogs.length - 1] : null;
           const fuText = [r.followup, latestLog ? `${latestLog.author}：${latestLog.message}` : ''].filter(Boolean).join('｜');
           return `<div class="brief-row">
@@ -1242,8 +1281,8 @@
               <span style="font-weight:700;color:#0F172A;">${escapeHtml(sName)}</span>
               ${r.assignee ? `<span class="t-meta muted">${escapeHtml(r.assignee)}</span>` : ''}
             </div>
-            <div class="entry-title">${escapeHtml(r.title || '')}</div>
-            ${r.summary ? `<div class="brief-detail">${escapeHtml(r.summary)}</div>` : ''}
+            ${dispTitle ? `<div class="entry-title">${escapeHtml(dispTitle)}</div>` : ''}
+            ${dispSum ? `<div class="brief-detail">${escapeHtml(dispSum)}</div>` : ''}
             ${fuText ? `<div class="brief-fu"><b>跟進：</b>${escapeHtml(fuText)}</div>` : ''}
             ${renderBossBriefAttachments(r)}
           </div>`;
@@ -1301,7 +1340,7 @@
       if (!r || !hasValidTimeAndSite(r)) {
         return showToast('需有地址同時間');
       }
-      window.location.href = getRepairPageUrl(r.site, r.date, r.timeRange || '全日', r.title || '');
+      window.location.href = getRepairPageUrl(r.site, r.date, r.timeRange || '全日', cleanBookingTitle(r.title));
     }
 
     async function fetchFullPhotosForReport(r) {
@@ -1342,7 +1381,7 @@
           return false;
         }
         if (!SINGLE_SITE && kw) {
-          const hay = `${r.site} ${r.assignee||''} ${r.date||''} ${formatMonthDayWeekday(r.date||'')} ${r.timeRange||''} ${r.title} ${r.summary||''} ${r.followup||''} ${getDocsList(r).map(d=>d.name).join(' ')} ${(r.followupLogs||[]).map(l=>l.message).join(' ')}`.toLowerCase();
+          const hay = `${r.site} ${r.assignee||''} ${r.date||''} ${formatMonthDayWeekday(r.date||'')} ${r.timeRange||''} ${cleanBookingTitle(r.title)} ${cleanBookingSummary(r.summary)} ${r.followup||''} ${getDocsList(r).map(d=>d.name).join(' ')} ${(r.followupLogs||[]).map(l=>l.message).join(' ')}`.toLowerCase();
           if (!hay.includes(kw)) return false;
         }
         return true;
@@ -1402,11 +1441,12 @@
     function renderScheduleDetailHtml(r) {
       const docs = getDocsList(r).filter(d => d.name || d.url);
       const thumbs = getReportThumbs(r);
+      const dispSum = cleanBookingSummary(r.summary);
       const latestLog = Array.isArray(r.followupLogs) && r.followupLogs.length ? r.followupLogs[r.followupLogs.length - 1] : null;
       const fuText = [r.followup, latestLog ? `${latestLog.author}：${latestLog.message}` : ''].filter(Boolean).join('｜');
 
       return `<div class="schedule-detail-panel">
-        ${r.summary ? `<div><b>內容：</b>${escapeHtml(r.summary)}</div>` : `<div class="muted">無內容</div>`}
+        ${dispSum ? `<div><b>內容：</b>${escapeHtml(dispSum)}</div>` : `<div class="muted">無內容</div>`}
         ${fuText ? `<div><b>跟進：</b>${escapeHtml(fuText)}</div>` : ''}
         ${docs.length ? `<div class="docs-strip" style="margin-top:2px;">
           ${docs.map(d => d.url
@@ -1430,14 +1470,15 @@
     }
 
     async function saveScheduleInlineEdit(id) {
-      const title = document.getElementById(`se-title-${id}`)?.value.trim();
-      if (!title) return showToast('標題不能為空');
+      const r = reports.find(x => x.id === id);
+      const title = cleanBookingTitle(document.getElementById(`se-title-${id}`)?.value || '');
+      if (!title && (!r || !isBookingItem(r))) return showToast('標題不能為空');
       const dateVal = document.getElementById(`se-date-${id}`)?.value || '';
       const timeVal = formatTimeRange(
         document.getElementById(`se-ts-${id}`)?.value || '',
         document.getElementById(`se-te-${id}`)?.value || ''
       );
-      const summaryVal = document.getElementById(`se-sum-${id}`)?.value.trim() || '';
+      const summaryVal = cleanBookingSummary(document.getElementById(`se-sum-${id}`)?.value || '');
       await db.collection(COLLECTION_NAME).doc(id).update({
         date: dateVal,
         timeRange: timeVal,
@@ -1468,6 +1509,8 @@
         ? `<span class="badge-personal">私人</span>`
         : '';
       const modeTagHtml = renderBookingBadgeHtml(r);
+      const dispTitle = cleanBookingTitle(r.title);
+      const dispSum = cleanBookingSummary(r.summary);
 
       if (!IS_PUBLIC && inlineEditId === r.id) {
         const pt = parseTimeRange(r.timeRange);
@@ -1493,9 +1536,9 @@
                     <button type="button" onmousedown="event.preventDefault()" onclick="setMinuteForStartInput('${tsId}','30')" class="mini-pair-btn">:30</button>
                   </span>
                 </div>
-                <input type="text" id="se-title-${r.id}" value="${escapeHtml(r.title||'')}" class="input-ui t-meta" style="font-weight:700;" />
+                <input type="text" id="se-title-${r.id}" value="${escapeHtml(dispTitle)}" class="input-ui t-meta" style="font-weight:700;" placeholder="標題（預約可留空）" />
               </div>
-              <textarea id="se-sum-${r.id}" rows="2" class="input-ui t-meta" placeholder="內容">${escapeHtml(r.summary||'')}</textarea>
+              <textarea id="se-sum-${r.id}" rows="2" class="input-ui t-meta" placeholder="內容">${escapeHtml(dispSum)}</textarea>
               <div class="row" style="justify-content:flex-end;gap:10px;">
                 <button type="button" onclick="cancelInlineEdit()" class="card-action-link slate">取消</button>
                 <button type="button" onclick="saveScheduleInlineEdit('${r.id}')" class="card-action-link orange">儲存</button>
@@ -1518,8 +1561,8 @@
             <button type="button" onclick="toggleScheduleDetail('${r.id}')" class="card-action-link ${isDetailOpen ? 'orange' : 'slate'}">${isDetailOpen ? '收起詳細 ▴' : '詳細 ▾'}</button>
             ${!IS_PUBLIC ? `<button type="button" onclick="startScheduleInlineEdit('${r.id}')" class="card-action-link green">快改</button>` : ''}
           </div>
-          ${r.title ? `<div class="schedule-topic">${escapeHtml(r.title)}</div>` : ''}
-          ${r.summary ? `<div class="entry-summary">${escapeHtml(r.summary)}</div>` : ''}
+          ${dispTitle ? `<div class="schedule-topic">${escapeHtml(dispTitle)}</div>` : ''}
+          ${dispSum ? `<div class="entry-summary">${escapeHtml(dispSum)}</div>` : ''}
           ${isDetailOpen ? renderScheduleDetailHtml(r) : ''}
         </div>
       </div>`;
@@ -1537,6 +1580,7 @@
         const tLabel = (r.timeRange || '').trim();
         const sName = r.site || '未分類';
         const isPers = getReportCategory(r) === 'personal';
+        const dispTitle = cleanBookingTitle(r.title);
         return `<div class="schedule-slot-row" style="padding:5px 0;">
           <div class="schedule-time-col" style="width:130px;">
             <span class="t-mono schedule-time-tag">${escapeHtml(dLabel)}${tLabel ? ' ' + escapeHtml(tLabel) : ''}</span>
@@ -1546,7 +1590,7 @@
               ${isPers && activeCategoryMode === 'all' ? `<span class="badge-personal">私人</span>` : ''}
               ${renderBookingBadgeHtml(r)}
               <strong style="font-size:13px;">${escapeHtml(sName)}</strong>
-              ${r.title ? `<span class="t-meta">${escapeHtml(r.title)}</span>` : ''}
+              ${dispTitle ? `<span class="t-meta">${escapeHtml(dispTitle)}</span>` : ''}
               ${!IS_PUBLIC ? `<button type="button" onclick="openEditor('${r.id}')" class="card-action-link green no-print">詳編</button>` : ''}
             </div>
           </div>
@@ -1632,7 +1676,9 @@
     }
 
     async function renderSingleReportStandalone(r) {
-      document.title = `${r.site} — ${r.title}`;
+      const dispTitle = cleanBookingTitle(r.title);
+      const dispSum = cleanBookingSummary(r.summary);
+      document.title = dispTitle ? `${r.site} — ${dispTitle}` : `${r.site}`;
       const docs = getDocsList(r);
       const container = document.getElementById('reportListContainer');
 
@@ -1648,8 +1694,8 @@
             </div>
           </div>
           <div class="site-body">
-            <div class="entry-title">${escapeHtml(r.title)}</div>
-            ${r.summary ? `<div class="entry-summary">${escapeHtml(r.summary)}</div>` : ''}
+            ${dispTitle ? `<div class="entry-title">${escapeHtml(dispTitle)}</div>` : ''}
+            ${dispSum ? `<div class="entry-summary">${escapeHtml(dispSum)}</div>` : ''}
 
             ${docs.filter(d => !d.url.includes('albumId=')).length ? `
               <div class="docs-strip">
@@ -1752,7 +1798,7 @@
       const dayLabel = formatMonthDayWeekday(dateStr);
       const first = dayItems[0];
       const shareUrl = getSingleReportUrl(first.id);
-      const summaryTitles = dayItems.map(x => `${x.site || ''} ${x.title || ''}`.trim()).join('、');
+      const summaryTitles = dayItems.map(x => `${x.site || ''} ${cleanBookingTitle(x.title)}`.trim()).join('、');
       const encSite = encodeURIComponent(dayLabel);
       const eDate = encodeURIComponent(dateStr);
       const eTitle = encodeURIComponent(summaryTitles);
@@ -1797,15 +1843,16 @@
       const r = reports.find(x => x.id === recordId);
       if (!r || getReportCategory(r) === 'personal') return showToast('私人紀錄不開放對外分享');
       const rUrl = getSingleReportUrl(r.id);
+      const dispTitle = cleanBookingTitle(r.title);
       const encSite = encodeURIComponent(r.site || '');
       const eDate = encodeURIComponent(r.date || '');
-      const eTitle = encodeURIComponent(r.title || '');
+      const eTitle = encodeURIComponent(dispTitle);
       const eUrl = encodeURIComponent(rUrl);
 
       document.getElementById('shareModalTitle').textContent = `單分享：${r.site || ''}`;
       document.getElementById('shareModalBody').innerHTML = `
         <div>
-          <div class="t-meta" style="margin-bottom:6px;"><b class="t-mono">${escapeHtml(formatMonthDayWeekday(r.date))}</b> — ${escapeHtml(r.title)}</div>
+          <div class="t-meta" style="margin-bottom:6px;"><b class="t-mono">${escapeHtml(formatMonthDayWeekday(r.date))}</b>${dispTitle ? ` — ${escapeHtml(dispTitle)}` : ''}</div>
           <div class="row">
             <button type="button" onclick="copyWaMsg('client','${encSite}','${eDate}','${eTitle}','${eUrl}')" class="btn-wa">客人</button>
             <button type="button" onclick="copyWaMsg('factory','${encSite}','${eDate}','${eTitle}','${eUrl}')" class="btn-orange">師傅/廠</button>
@@ -2102,6 +2149,9 @@
           const pCount = thumbs.length;
           const docs = getDocsList(r);
           const singleUrl = getSingleReportUrl(r.id);
+          const dispTitle = cleanBookingTitle(r.title);
+          const dispSum = cleanBookingSummary(r.summary);
+          const followupHtml = renderFollowupBlock(r);
 
           const docsHtml = docs.length ? `<div class="docs-strip">
             ${docs.map((d, dIdx) => {
@@ -2135,6 +2185,8 @@
             </div>
           ` : '';
 
+          const hasContentBlock = Boolean(dispTitle || dispSum || thumbsHtml || docsHtml || followupHtml);
+
           return `<div class="entry-row">
             <div class="entry-meta-bar">
               <div class="entry-date-group">
@@ -2148,13 +2200,13 @@
               </div>
               ${actionGroupHtml}
             </div>
-            <div class="entry-content-block">
-              <div class="entry-title">${escapeHtml(r.title)}</div>
-              ${r.summary ? `<div class="entry-summary">${escapeHtml(r.summary)}</div>` : ''}
+            ${hasContentBlock ? `<div class="entry-content-block">
+              ${dispTitle ? `<div class="entry-title">${escapeHtml(dispTitle)}</div>` : ''}
+              ${dispSum ? `<div class="entry-summary">${escapeHtml(dispSum)}</div>` : ''}
               ${thumbsHtml}
               ${docsHtml}
-              ${renderFollowupBlock(r)}
-            </div>
+              ${followupHtml}
+            </div>` : ''}
           </div>`;
         }).join('');
 
@@ -2190,8 +2242,9 @@
     function openFollowupModal(id) {
       const r = reports.find(x => x.id === id); if (!r) return;
       followupTargetId = id;
+      const dispTitle = cleanBookingTitle(r.title);
       document.getElementById('followupModalTitle').textContent = '留言';
-      document.getElementById('followupTargetTitle').textContent = `${r.site} (${formatMonthDayWeekday(r.date)}) — ${r.title}`;
+      document.getElementById('followupTargetTitle').textContent = `${r.site} (${formatMonthDayWeekday(r.date)})${dispTitle ? ' — ' + dispTitle : ''}`;
       document.getElementById('fuAuthor').value = localStorage.getItem('artisan_user_name') || '';
       document.getElementById('fuMessage').value = '';
       const logs = r.followupLogs || [];
@@ -2270,8 +2323,9 @@
         document.getElementById('fieldTimeEnd').value = pt.end;
         document.getElementById('fieldPeriodLabel').value = '';
         document.getElementById('fieldIsFutureDiary').checked = isBookingItem(r);
-        document.getElementById('fieldTitle').value = r.title || '';
-        document.getElementById('fieldSummary').value = r.summary || ''; document.getElementById('fieldFollowup').value = r.followup || '';
+        document.getElementById('fieldTitle').value = cleanBookingTitle(r.title);
+        document.getElementById('fieldSummary').value = cleanBookingSummary(r.summary);
+        document.getElementById('fieldFollowup').value = r.followup || '';
         draftDocs = JSON.parse(JSON.stringify(getDocsList(r)));
         renderDocRows();
 
@@ -2573,23 +2627,18 @@
 
     async function saveReport() {
       const site = document.getElementById('fieldSite').value.trim();
-      let title = document.getElementById('fieldTitle').value.trim();
-      if (!site || !title) return showToast('請填寫單位／分類及標題');
+      const isFuture = Boolean(document.getElementById('fieldIsFutureDiary')?.checked) || forceUpcomingNoDate;
+      let title = cleanBookingTitle(document.getElementById('fieldTitle').value);
+
+      if (!site) return showToast('請填寫單位／分類');
+      if (!title && !isFuture) return showToast('請填寫標題');
+
       const btn = document.getElementById('saveReportBtn'); btn.disabled = true; btn.textContent = '同步中...';
 
       const docId = editingReportId || ('rep-' + Date.now()), ex = reports.find(r => r.id === docId);
       const isNewSite = !reports.some(r => (r.site || '').trim() === site && getReportCategory(r) === editorCategory);
-      const isFuture = Boolean(document.getElementById('fieldIsFutureDiary')?.checked) || forceUpcomingNoDate;
       const validDocs = draftDocs.filter(d => d.name.trim() || d.url.trim()).map(d => ({ name: d.name.trim() || '附件', url: d.url.trim() }));
-
-      if (!isFuture) {
-        title = stripBookingPrefix(title) || title;
-      }
-
-      let rawSummary = document.getElementById('fieldSummary').value.trim();
-      if (!isFuture && rawSummary === DEFAULT_BOOKING_SUMMARY) {
-        rawSummary = '';
-      }
+      const rawSummary = cleanBookingSummary(document.getElementById('fieldSummary').value);
 
       try {
         const photoMeta = [];
