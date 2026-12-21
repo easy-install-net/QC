@@ -130,9 +130,100 @@
     .inline-canvas-editor.hidden {
       display: none;
     }
+
+    /* 全螢幕讀入中遮罩 */
+    #albumLoadingOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: rgba(248, 250, 252, 0.96);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.2s ease;
+    }
+    #albumLoadingOverlay.hidden {
+      display: none;
+    }
+    .album-spinner {
+      width: 44px;
+      height: 44px;
+      border: 4px solid #E2E8F0;
+      border-top-color: #EA580C;
+      border-radius: 50%;
+      animation: albumSpin 0.8s linear infinite;
+      margin-bottom: 14px;
+    }
+    @keyframes albumSpin {
+      to { transform: rotate(360deg); }
+    }
+    .album-loading-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0F172A;
+      margin-bottom: 6px;
+    }
+    .album-loading-sub {
+      font-size: 13px;
+      color: #475569;
+      max-width: 360px;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+    .album-loading-bar-wrap {
+      width: min(320px, 82vw);
+      height: 6px;
+      background: #E2E8F0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .album-loading-bar {
+      height: 100%;
+      width: 15%;
+      background: #EA580C;
+      transition: width 0.2s ease;
+    }
+    .album-loading-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .album-loading-btn {
+      border: 1px solid #CBD5E1;
+      background: #FFFFFF;
+      color: #0F172A;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .album-loading-btn.primary {
+      border-color: #EA580C;
+      background: #EA580C;
+      color: #FFFFFF;
+    }
   </style>
 </head>
 <body>
+
+  <div id="albumLoadingOverlay" class="hidden no-print" role="status" aria-live="polite">
+    <div class="album-spinner" id="albumSpinner"></div>
+    <div class="album-loading-title" id="albumLoadingTitle">相簿讀入中，請稍候...</div>
+    <div class="album-loading-sub" id="albumLoadingSub">正在連接雲端資料庫並準備圖片</div>
+    <div class="album-loading-bar-wrap" id="albumLoadingBarWrap">
+      <div class="album-loading-bar" id="albumLoadingBar"></div>
+    </div>
+    <div class="album-loading-actions hidden" id="albumLoadingActions">
+      <button type="button" class="album-loading-btn primary" onclick="location.reload()">重新載入</button>
+      <button type="button" class="album-loading-btn" onclick="hideAlbumLoading()">先看目前畫面</button>
+    </div>
+  </div>
 
   <header class="topbar no-print" id="albumTopbar">
     <div class="row" id="adminAlbumLeft" style="flex-wrap:wrap;gap:6px;">
@@ -304,10 +395,88 @@
     let isPublicAlbumView = false;
     let inlineTextPos = null;
     let isCommittingInlineText = false;
+    let loadingTimer = null;
 
     const canvas = document.getElementById('workCanvas');
     const ctx = canvas.getContext('2d');
     const scrollBox = document.getElementById('canvasScrollBox');
+
+    function showAlbumLoading(title = '相簿讀入中，請稍候...', sub = '正在連接雲端資料庫並準備圖片', pct = 15, timeoutMs = 25000) {
+      clearTimeout(loadingTimer);
+      const overlay = document.getElementById('albumLoadingOverlay');
+      const spinner = document.getElementById('albumSpinner');
+      const titleEl = document.getElementById('albumLoadingTitle');
+      const subEl = document.getElementById('albumLoadingSub');
+      const barWrap = document.getElementById('albumLoadingBarWrap');
+      const barEl = document.getElementById('albumLoadingBar');
+      const actionsEl = document.getElementById('albumLoadingActions');
+      if (!overlay) return;
+
+      spinner.style.display = 'block';
+      titleEl.textContent = title;
+      subEl.textContent = sub;
+      barWrap.style.display = 'block';
+      barEl.style.width = `${Math.max(8, Math.min(100, pct))}%`;
+      actionsEl.classList.add('hidden');
+      overlay.classList.remove('hidden');
+
+      loadingTimer = setTimeout(() => {
+        if (overlay.classList.contains('hidden')) return;
+        spinner.style.display = 'none';
+        titleEl.textContent = '讀取時間較長';
+        subEl.textContent = '可能是圖檔較大、網路不穩，或雲端仍在同步中。';
+        actionsEl.classList.remove('hidden');
+      }, timeoutMs);
+    }
+
+    function updateAlbumLoading(title, sub, pct) {
+      const titleEl = document.getElementById('albumLoadingTitle');
+      const subEl = document.getElementById('albumLoadingSub');
+      const barEl = document.getElementById('albumLoadingBar');
+      if (title && titleEl) titleEl.textContent = title;
+      if (sub !== undefined && subEl) subEl.textContent = sub;
+      if (pct !== undefined && barEl) barEl.style.width = `${Math.max(8, Math.min(100, pct))}%`;
+    }
+
+    function showAlbumLoadingError(title, sub = '') {
+      clearTimeout(loadingTimer);
+      const overlay = document.getElementById('albumLoadingOverlay');
+      const spinner = document.getElementById('albumSpinner');
+      const titleEl = document.getElementById('albumLoadingTitle');
+      const subEl = document.getElementById('albumLoadingSub');
+      const barWrap = document.getElementById('albumLoadingBarWrap');
+      const actionsEl = document.getElementById('albumLoadingActions');
+      if (!overlay) return;
+
+      spinner.style.display = 'none';
+      barWrap.style.display = 'none';
+      titleEl.textContent = title;
+      subEl.textContent = sub;
+      actionsEl.classList.remove('hidden');
+      overlay.classList.remove('hidden');
+    }
+
+    function hideAlbumLoading() {
+      clearTimeout(loadingTimer);
+      document.getElementById('albumLoadingOverlay')?.classList.add('hidden');
+    }
+
+    function waitImageDecode(img, timeoutMs = 12000) {
+      return new Promise(resolve => {
+        if (!img || !img.src) return resolve(false);
+        if (img.complete && img.naturalWidth > 0) return resolve(true);
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          clearTimeout(t);
+          resolve(ok);
+        };
+        const t = setTimeout(() => finish(false), timeoutMs);
+        img.addEventListener('load', () => finish(true), { once: true });
+        img.addEventListener('error', () => finish(false), { once: true });
+      });
+    }
 
     function isUnlocked() {
       return localStorage.getItem(PASSCODE_STORAGE_KEY) === '1';
@@ -606,70 +775,89 @@
 
     async function loadExistingAlbum(albumId, isPublic) {
       if (!isPublic) document.getElementById('statusTag').textContent = '載入中...';
-      const doc = await db.collection(ALBUMS_COL).doc(albumId).get();
-      if (!doc.exists) {
+      showAlbumLoading('相簿讀入中，請稍候...', '正在讀取相簿資料...', 20, 30000);
+
+      try {
+        const doc = await db.collection(ALBUMS_COL).doc(albumId).get();
+        if (!doc.exists) {
+          hideAlbumLoading();
+          if (isPublic) {
+            buildPrintView('', '找不到此截圖檔案', '');
+            document.getElementById('printReportView').style.display = 'block';
+          } else {
+            showToast('找不到此截圖檔案');
+          }
+          return;
+        }
+
+        const data = doc.data();
+        const loadedCat = getDocCategory(data);
+
+        // 隱私攔截：公開連結或未解鎖狀態不可讀取私人截圖檔
+        if (loadedCat === 'personal' && (isPublic || !isUnlocked())) {
+          hideAlbumLoading();
+          if (isPublic) {
+            document.getElementById('publicHeaderTitle').textContent = '私人紀錄（不開放公開查閱）';
+            document.getElementById('publicHeaderMeta').textContent = '';
+            document.getElementById('printReportView').innerHTML = `<div style="background:#FFF;border:1px solid #CBD5E1;padding:24px;margin:16px;text-align:center;color:#475569;font-size:15px;">此截圖檔為私人紀錄，不開放對外分享查閱。</div>`;
+            document.getElementById('printReportView').style.display = 'block';
+          } else {
+            showToast('請先回主頁解鎖系統再開啟私人截圖');
+            document.getElementById('statusTag').textContent = '未解鎖';
+          }
+          return;
+        }
+
+        const siteVal = data.site || '';
+        const titleVal = data.title || '';
+        const dateVal = data.date || '';
+
+        if (!isPublic) {
+          setAlbumCategory(loadedCat);
+          if (albumScope !== 'all' && albumScope !== loadedCat) {
+            albumScope = loadedCat;
+            updateAlbumScopeUI();
+            await refreshAlbumListDropdown();
+          }
+        }
+
+        if (document.getElementById('albumSite')) document.getElementById('albumSite').value = siteVal;
+        if (document.getElementById('albumTitle')) document.getElementById('albumTitle').value = titleVal;
+        if (document.getElementById('albumDate')) document.getElementById('albumDate').value = dateVal;
+        linkedReportId = data.linkedReportId || linkedReportId;
+
+        updateAlbumLoading('正在下載頁面資料...', `預計共 ${data.pageCount || ''} 頁`, 45);
+        const pSnap = await db.collection(ALBUMS_COL).doc(albumId).collection('pages').get();
+        pages = pSnap.docs
+          .map(d => d.data())
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
         if (isPublic) {
-          buildPrintView('', '找不到此截圖檔案', '');
+          document.title = `${siteVal} — ${titleVal}`;
+          syncPublicHeaderInfo(siteVal, titleVal, dateVal, pages.length);
+          document.getElementById('editShell')?.remove();
+          await buildPrintView(siteVal, titleVal, dateVal, (done, total) => {
+            const pct = 50 + Math.round((done / Math.max(1, total)) * 50);
+            updateAlbumLoading(`正在解碼圖片（${done} / ${total} 頁）...`, '請稍候，完成後會自動顯示', pct);
+          });
           document.getElementById('printReportView').style.display = 'block';
+          hideAlbumLoading();
         } else {
-          showToast('找不到此截圖檔案');
+          document.getElementById('statusTag').textContent = `${pages.length} 頁`;
+          applyCaptureModeUI();
+          const sel = document.getElementById('historyAlbumSelect');
+          if (sel) sel.value = albumId;
+          renderSidebar();
+          if (pages.length) {
+            updateAlbumLoading('正在準備畫布...', `共 ${pages.length} 頁`, 90);
+            selectPage(0);
+          }
+          hideAlbumLoading();
         }
-        return;
-      }
-
-      const data = doc.data();
-      const loadedCat = getDocCategory(data);
-
-      // 隱私攔截：公開連結或未解鎖狀態不可讀取私人截圖檔
-      if (loadedCat === 'personal' && (isPublic || !isUnlocked())) {
-        if (isPublic) {
-          document.getElementById('publicHeaderTitle').textContent = '私人紀錄（不開放公開查閱）';
-          document.getElementById('publicHeaderMeta').textContent = '';
-          document.getElementById('printReportView').innerHTML = `<div style="background:#FFF;border:1px solid #CBD5E1;padding:24px;margin:16px;text-align:center;color:#475569;font-size:15px;">此截圖檔為私人紀錄，不開放對外分享查閱。</div>`;
-          document.getElementById('printReportView').style.display = 'block';
-        } else {
-          showToast('請先回主頁解鎖系統再開啟私人截圖');
-          document.getElementById('statusTag').textContent = '未解鎖';
-        }
-        return;
-      }
-
-      const siteVal = data.site || '';
-      const titleVal = data.title || '';
-      const dateVal = data.date || '';
-
-      if (!isPublic) {
-        setAlbumCategory(loadedCat);
-        if (albumScope !== 'all' && albumScope !== loadedCat) {
-          albumScope = loadedCat;
-          updateAlbumScopeUI();
-          await refreshAlbumListDropdown();
-        }
-      }
-
-      if (document.getElementById('albumSite')) document.getElementById('albumSite').value = siteVal;
-      if (document.getElementById('albumTitle')) document.getElementById('albumTitle').value = titleVal;
-      if (document.getElementById('albumDate')) document.getElementById('albumDate').value = dateVal;
-      linkedReportId = data.linkedReportId || linkedReportId;
-
-      const pSnap = await db.collection(ALBUMS_COL).doc(albumId).collection('pages').get();
-      pages = pSnap.docs
-        .map(d => d.data())
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-
-      if (isPublic) {
-        document.title = `${siteVal} — ${titleVal}`;
-        syncPublicHeaderInfo(siteVal, titleVal, dateVal, pages.length);
-        document.getElementById('editShell')?.remove();
-        buildPrintView(siteVal, titleVal, dateVal);
-        document.getElementById('printReportView').style.display = 'block';
-      } else {
-        document.getElementById('statusTag').textContent = `${pages.length} 頁`;
-        applyCaptureModeUI();
-        const sel = document.getElementById('historyAlbumSelect');
-        if (sel) sel.value = albumId;
-        renderSidebar();
-        if (pages.length) selectPage(0);
+      } catch (err) {
+        console.error(err);
+        if (!isPublic) document.getElementById('statusTag').textContent = '載入失敗';
+        showAlbumLoadingError('相簿讀取失敗', err?.message || '請檢查網路連線後重試');
       }
     }
 
@@ -1318,7 +1506,7 @@
       }
     }
 
-    function buildPrintView(siteVal = '', titleVal = '', dateVal = '') {
+    async function buildPrintView(siteVal = '', titleVal = '', dateVal = '', onProgress = null) {
       const site = siteVal || document.getElementById('albumSite')?.value || '';
       const title = titleVal || document.getElementById('albumTitle')?.value || '';
       const date = dateVal || document.getElementById('albumDate')?.value || '';
@@ -1330,7 +1518,8 @@
         ? `<div style="background:#FFF;border:1px solid #CBD5E1;padding:18px;text-align:center;color:#475569;font-size:15px;">此截圖檔目前未有頁面（0 頁），請返去工作台加入截圖並按「儲存」。</div>`
         : '';
 
-      document.getElementById('printReportView').innerHTML = `
+      const root = document.getElementById('printReportView');
+      root.innerHTML = `
         <div style="background:#FFF;border-left:4px solid ${borderColor};padding:12px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;">
           <div>
             <div style="font-size:17px;font-weight:700;">${escapeHtml(site)} — ${escapeHtml(title)}</div>
@@ -1339,19 +1528,47 @@
           <div style="font-size:13px;font-weight:600;color:#334155;">${escapeHtml(date)}（${pages.length} 頁）</div>
         </div>
         ${emptyHint}
-        ${pages.map((p, i) => {
-          const imgSrc = p.rendered || p.raw || '';
-          const escSrc = escapeHtml(imgSrc);
-          return `<div class="print-page">
-            ${imgSrc ? `<img src="${escSrc}" onclick="openLightbox('${escSrc}')" />` : ''}
-            ${p.note
-              ? `<div class="print-page-note"><b>#${i+1}</b> ${escapeHtml(p.note)}</div>`
-              : `<div class="print-page-note-empty">#${i+1}</div>`}
-          </div>`;
-        }).join('')}`;
+        <div id="printPagesList"></div>`;
+
+      const listEl = document.getElementById('printPagesList');
+      for (let i = 0; i < pages.length; i++) {
+        const p = pages[i];
+        const imgSrc = p.rendered || p.raw || '';
+        const card = document.createElement('div');
+        card.className = 'print-page';
+
+        if (imgSrc) {
+          const img = document.createElement('img');
+          img.src = imgSrc;
+          img.alt = `第 ${i + 1} 頁`;
+          img.addEventListener('click', () => openLightbox(imgSrc));
+          card.appendChild(img);
+          await waitImageDecode(img, 10000);
+        }
+
+        const noteEl = document.createElement('div');
+        if (p.note) {
+          noteEl.className = 'print-page-note';
+          noteEl.innerHTML = `<b>#${i + 1}</b> ${escapeHtml(p.note)}`;
+        } else {
+          noteEl.className = 'print-page-note-empty';
+          noteEl.textContent = `#${i + 1}`;
+        }
+        card.appendChild(noteEl);
+        listEl.appendChild(card);
+
+        if (typeof onProgress === 'function') onProgress(i + 1, pages.length);
+      }
     }
 
-    function exportPdf() { buildPrintView(); window.print(); }
+    async function exportPdf() {
+      showAlbumLoading('正在準備列印版面...', '確保所有圖片已解碼完成', 50, 20000);
+      await buildPrintView('', '', '', (done, total) => {
+        updateAlbumLoading(`正在準備第 ${done} / ${total} 頁...`, '', 50 + Math.round((done / Math.max(1, total)) * 50));
+      });
+      hideAlbumLoading();
+      window.print();
+    }
 
     function getPublicAlbumUrl() {
       if (!currentAlbumId || albumCategory === 'personal') return '';
