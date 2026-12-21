@@ -508,7 +508,6 @@
       return getReportCategory(r) === activeCategoryMode;
     }
 
-    // 徹底清除舊版預約自動塞入嘅冗長預設文字
     function cleanBookingTitle(str) {
       let s = String(str || '').replace(/^\[預約[·・]?未展開\]\s*/u, '').trim();
       if (s === '預約記錄（未展開工作）' || s === '預約記錄(未展開工作)') s = '';
@@ -521,7 +520,6 @@
       return s;
     }
 
-    // 背景自動清理舊紀錄入面嘅預設廢話
     function autoCleanLegacyBookingTexts(list) {
       if (IS_PUBLIC || !isUnlocked()) return;
       const toFix = [];
@@ -826,7 +824,6 @@
       const rawNote = (document.getElementById('wfNoteInput').value || '').trim();
 
       const isBooking = currentWfMode === 'booking';
-      // 預約唔再自動塞「[預約·未展開] 預約記錄（未展開工作）」同埋「只作預約記錄，尚未展開工作。」
       const title = isBooking ? rawNote : (rawNote || '即時跟進項目');
       const docs = wfUploadedDoc ? [wfUploadedDoc] : [];
 
@@ -1568,11 +1565,13 @@
       </div>`;
     }
 
-    function renderBookingBannerHtml(filtered) {
-      const bookings = filtered
+    function getReservedBookings(filtered) {
+      return filtered
         .filter(r => isBookingItem(r))
         .sort((a, b) => (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99') || (a.timeRange || '').localeCompare(b.timeRange || ''));
+    }
 
+    function renderBookingBannerHtml(bookings) {
       if (!bookings.length) return '';
 
       const rows = bookings.map(r => {
@@ -1611,8 +1610,13 @@
     function renderScheduleTimeline() {
       const container = document.getElementById('reportListContainer');
       const filtered = getFilteredReports();
-      const bookingBannerHtml = renderBookingBannerHtml(filtered);
-      const allDayGroups = getScheduleDayGroups(filtered);
+      const reservedBookings = getReservedBookings(filtered);
+      const reservedIds = new Set(reservedBookings.map(r => r.id).filter(Boolean));
+      const bookingBannerHtml = renderBookingBannerHtml(reservedBookings);
+
+      // 下方時間表排除已於上方「已預約項目」列出的預約單，避免重複顯示
+      const nonBookingFiltered = filtered.filter(r => !isBookingItem(r) && !reservedIds.has(r.id));
+      const allDayGroups = getScheduleDayGroups(nonBookingFiltered);
 
       const isCustomRange = Boolean(scheduleRangeStart || scheduleRangeEnd);
       const totalPages = isCustomRange ? 1 : Math.max(1, Math.ceil(allDayGroups.length / SCHEDULE_PAGE_SIZE));
@@ -1647,7 +1651,7 @@
       </div>` : '';
 
       if (!allDayGroups.length) {
-        container.innerHTML = bookingBannerHtml + toolbarHtml + rangeBoxHtml + `<div style="background:#FFF;padding:16px;margin-top:8px;text-align:center;" class="muted">暫無紀錄</div>`;
+        container.innerHTML = bookingBannerHtml + toolbarHtml + rangeBoxHtml + `<div style="background:#FFF;padding:16px;margin-top:8px;text-align:center;" class="muted">${reservedBookings.length ? '其餘日期暫無非預約紀錄' : '暫無紀錄'}</div>`;
         return;
       }
 
